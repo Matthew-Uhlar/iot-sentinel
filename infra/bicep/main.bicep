@@ -363,18 +363,15 @@ resource platformApp 'Microsoft.App/containerApps@2024-03-01' = {
       secrets: [
         {
           name: 'postgres-password'
-          keyVaultUrl: kvPostgresPassword.properties.secretUri
-          identity: managedIdentity.id
+          value: postgresAdminPassword
         }
         {
           name: 'agent-api-token'
-          keyVaultUrl: kvAgentToken.properties.secretUri
-          identity: managedIdentity.id
+          value: agentApiToken
         }
         {
           name: 'jwt-secret'
-          keyVaultUrl: kvJwtSecret.properties.secretUri
-          identity: managedIdentity.id
+          value: jwtSecret
         }
       ]
     }
