@@ -1,4 +1,4 @@
-"""Pi-hole v6 DNS-blocking enforcer for Phase 7 approval-gated isolation.
+"""Pi-hole v6 DNS-blocking enforcer for approval-gated isolation.
 
 Assigns an approved device IP/MAC to a dedicated Pi-hole block group
 (default: 'iot-sentinel-isolated') and restores the default group on undo.

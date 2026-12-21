@@ -35,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Read-only, subnet-locked home network discovery, fingerprinting and "
             "risk scoring agent. Supports DEMO_MODE=true and uploads over HTTP "
-            "(local Docker Compose) or Azure Service Bus (Phase 5 cloud)."
+            "(local Docker Compose) or Azure Service Bus (cloud)."
         ),
     )
     parser.add_argument(
@@ -157,7 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--enforcer",
         choices=("simulated", "pihole", "alert_only"),
         default=None,
-        help="Phase 7 enforcement adapter (default: ENFORCER_MODE env var or 'simulated').",
+        help="Enforcement adapter (default: ENFORCER_MODE env var or 'simulated').",
     )
     parser.add_argument(
         "--command-queue",

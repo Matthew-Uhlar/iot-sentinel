@@ -1,4 +1,4 @@
-"""Azure Service Bus 'commands' queue consumer for Phase 7 approval-gated enforcement.
+"""Azure Service Bus 'commands' queue consumer for approval-gated enforcement.
 
 Consumes human-approved apply/undo commands over AMQP-over-WebSockets (TCP 443),
 validates every target IP through SubnetGuard, runs the configured DeviceEnforcer

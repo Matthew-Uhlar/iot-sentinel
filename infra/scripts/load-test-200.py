@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reusable Phase 8 HTTP ingestion benchmark for IoT Sentinel.
+"""Reusable HTTP ingestion benchmark for IoT Sentinel.
 
 Generates a synthetic 220-device scan report inside 192.168.1.0/24, uploads it to
 POST /api/scans and reports end-to-end latency and throughput.

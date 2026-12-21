@@ -1,4 +1,4 @@
-"""Factory for selecting the configured Phase 7 device enforcer."""
+"""Factory for selecting the configured device enforcer."""
 
 from __future__ import annotations
 

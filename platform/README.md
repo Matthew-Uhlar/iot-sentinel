@@ -1,6 +1,6 @@
 # Platform Services (`platform/`)
 
-*Status: Phases 3, 5 (code ready) and 6 (guardrailed AI investigation agent) implemented and verified with 25 JUnit 5, Mockito and PostgreSQL 16 Testcontainers tests. Approval-gated isolation (Phase 7) is next.*
+Java 21 / Spring Boot 3 backend API handling scan ingestion, deterministic risk persistence, guardrailed AI vulnerability investigations, and approval-gated isolation workflows.
 
 ## Language and frameworks used (and why)
 
@@ -12,7 +12,7 @@
   - Provider-agnostic `LlmClient` interface supporting `mock` (offline deterministic tool-using agent), `anthropic` (Claude Messages API) and `azure-openai`.
   - Eight allow-listed read-only and proposal-only tools (`AgentToolExecutor`): `list_devices`, `get_device`, `get_scan_history`, `lookup_cves` (cached/rate-limited `NvdCveClient`), `request_safe_check` (subnet-locked), `get_vendor_advisory` (allow-listed URLs only), `submit_finding` (strict schema validation with retry-once -> `needs_review`) and `propose_action` (pending approval only).
   - Prompt-injection defense wrapping all device-supplied strings in `[UNTRUSTED_DEVICE_DATA]` envelopes, daily/per-run token budgets and full trace persistence in `agent_run`.
-- **JUnit 5, Mockito and Testcontainers (`postgres:16-alpine`):** Includes unit tests, full PostgreSQL 16 integration tests, guardrail tests and the 18-device Phase 6 evaluation suite (`AgentEvaluationTest`).
+- **JUnit 5, Mockito and Testcontainers (`postgres:16-alpine`):** Covers unit tests, full PostgreSQL 16 integration tests, guardrail checks, the 18-device AI evaluation suite (`AgentEvaluationTest`), and the 220-device ingestion benchmark (`IngestionLoadTest`).
 
 ## Running tests locally
 

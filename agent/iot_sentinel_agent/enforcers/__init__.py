@@ -1,4 +1,4 @@
-"""Pluggable device enforcement adapters for Phase 7 approval-gated isolation."""
+"""Pluggable device enforcement adapters for approval-gated isolation."""
 
 from iot_sentinel_agent.enforcers.alert_only import AlertOnlyEnforcer
 from iot_sentinel_agent.enforcers.base import (

@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * Publishes human-approved commands to the Azure Service Bus "commands" queue
- * for consumption by the home agent (used by Phase 7 approval-gated isolation).
+ * for consumption by the home agent during approval-gated isolation.
  */
 @Component
 @ConditionalOnProperty(name = "app.servicebus.enabled", havingValue = "true")

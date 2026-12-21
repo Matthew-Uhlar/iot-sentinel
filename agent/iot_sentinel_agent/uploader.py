@@ -1,7 +1,7 @@
 """HTTP upload client sending validated ScanReport JSON to the Spring Boot platform.
 
-Used in Phase 3 for local platform ingestion (POST /api/scans authenticated with
-X-Agent-Token). Replaced by Azure Service Bus queue publishing in Phase 5 while
+Used for local HTTP platform ingestion (POST /api/scans authenticated with
+X-Agent-Token). Cloud deployments use Azure Service Bus queue publishing while
 keeping the same ScanReport JSON schema.
 """
 

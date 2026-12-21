@@ -1,4 +1,4 @@
-"""Offline unit tests for Phase 7 pluggable enforcers and command consumer."""
+"""Offline unit tests for pluggable enforcers and command consumer."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic Phase 2 test devices covering every device category and risk rule. Contains no real home network data.",
+  "description": "Synthetic test devices covering every device category and risk rule. Contains no real home network data.",
   "baseline_known_macs": [
     "00:1A:2B:00:00:01",
     "B8:27:EB:00:00:10",

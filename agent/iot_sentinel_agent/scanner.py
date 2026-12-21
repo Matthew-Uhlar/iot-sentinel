@@ -265,7 +265,7 @@ class NetworkScanner:
                 except ValueError:
                     pass
 
-        # 4. Local reverse DNS, gentle port checks and Phase 2 enrichment
+        # 4. Local reverse DNS, gentle port checks and fingerprinting/risk enrichment
         sorted_ips = sorted(devices_by_ip.keys(), key=ipaddress.IPv4Address)
         for ip in sorted_ips:
             record = devices_by_ip[ip]

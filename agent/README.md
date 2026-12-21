@@ -1,8 +1,6 @@
 # Home Agent (`agent/`)
 
-*Status: Phases 1 and 2 implemented (home discovery, IEEE OUI vendor lookup, device fingerprinting and deterministic risk scoring). Demo mode and command execution are planned for Phases 4 and 7.*
-
-The home agent runs locally inside your home LAN, discovers connected devices using gentle read-only techniques, classifies each device with a confidence score, evaluates deterministic risk rules and outputs a validated JSON scan report.
+The home agent runs locally inside your home LAN, discovers connected devices using gentle read-only techniques, classifies each device with a confidence score, evaluates deterministic risk rules, and uploads validated JSON scan reports (or consumes approved enforcement commands).
 
 ## Language and libraries used (and why)
 
@@ -17,7 +15,7 @@ The home agent runs locally inside your home LAN, discovers connected devices us
 - **`python-dotenv`:** Loads `ALLOWED_SUBNET` and local settings from a git-ignored `.env` file so home network details never enter source control.
 - **`pytest`:** Runs fast offline unit tests (including saved synthetic device fixtures in `tests/fixtures/sample_devices.json`) covering the subnet lock, parsers, OUI lookup, fingerprinting and every risk rule without sending real network packets.
 
-## Fingerprinting and deterministic risk rules (Phase 2)
+## Fingerprinting and deterministic risk rules
 
 - **MAC OUI and randomized MAC check (`oui.py`):** Resolves manufacturers offline from the first 3 bytes of the MAC address and marks locally administered MACs (`mac_randomized: true`) instead of producing false vendor matches.
 - **Evidence-weighted classifier (`fingerprint.py`):** Combines MAC vendor, hostname patterns, mDNS service types, SSDP headers, open ports, HTTP titles and gateway `.1` position into a device type (`camera`, `tv`, `printer`, `phone`, `laptop`, `desktop`, `smart_plug`, `router`, `smart_speaker`, `iot_hub` or `unknown`), a confidence score (`0.0` to `0.99`), human-readable reasons and extracted software banner hints.
@@ -28,14 +26,14 @@ The home agent runs locally inside your home LAN, discovers connected devices us
   - `plaintext_iot_protocol` for RTSP 554 or MQTT 1883 (medium, +20)
   - `unknown_device` (medium, +20)
   - `newly_appeared_device` compared against `--baseline` (medium + alert, +15)
-  - `legacy_firmware_banner` (medium, +25) and `versioned_software_banner` (low, +10), both flagged for Phase 6 NVD CVE lookup
+  - `legacy_firmware_banner` (medium, +25) and `versioned_software_banner` (low, +10), both flagged for downstream NVD CVE lookup
 
 ## Safety controls enforced in code
 
 - **Hard subnet lock (`subnet_guard.py`):** Refuses public IP ranges, link-local ranges, subnets broader than `/22` and any host IP outside `ALLOWED_SUBNET`. Every discovery parser and port probe checks `SubnetGuard` before touching a socket or recording a host.
 - **Gentle rate limiting (`rate_limiter.py`):** Spaces TCP probes using a configurable rate limit (default 20 probes per second, capped at 100) and limits the scan list to at most 32 ports.
 - **Read-only checks only:** No exploits, no credential tests and no automatic fetching of SSDP `LOCATION` URLs.
-- **Untrusted device text (`UntrustedText`):** Hostnames, mDNS records, SSDP headers, TCP banners, software hints and HTTP `<title>` values have control characters stripped, length capped at 512 characters and `"untrusted": true` attached in JSON so downstream services and the Phase 6 AI agent treat them safely.
+- **Untrusted device text (`UntrustedText`):** Hostnames, mDNS records, SSDP headers, TCP banners, software hints and HTTP `<title>` values have control characters stripped, length capped at 512 characters and `"untrusted": true` attached in JSON so downstream services and the AI investigation agent treat them safely.
 
 ## Running on a Windows PC
 

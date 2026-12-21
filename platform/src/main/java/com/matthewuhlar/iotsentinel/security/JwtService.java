@@ -15,8 +15,8 @@ import java.util.Date;
 import java.util.Optional;
 
 /**
- * Local HS256 JWT token issuer and verifier for Phase 3.
- * Replaced by Microsoft Entra ID OAuth2 resource server validation in Phase 5.
+ * Local HS256 JWT token issuer and verifier used when AUTH_MODE=local.
+ * Cloud deployments with AUTH_MODE=entra use Microsoft Entra ID OAuth2 resource server validation.
  */
 @Service
 public class JwtService {

@@ -1,11 +1,11 @@
 # IoT Sentinel
 
-*Agentless home network visibility, guardrailed AI vulnerability investigation and approval-gated IoT isolation.*
+*Agentless home network visibility, guardrailed AI vulnerability triage, and approval-gated IoT isolation.*
 
-IoT Sentinel discovers and fingerprints every device on a home LAN without installing software on smart-home hardware, scores deterministic exposure risks in Java and Spring Boot, investigates high-risk devices with a read-only tool-calling AI agent backed by NIST NVD CVE lookups and isolates risky devices only after explicit human admin approval with one-click undo.
+IoT Sentinel discovers and fingerprints devices on a home LAN without installing software on smart-home hardware, scores deterministic exposure risks in Java and Spring Boot, investigates high-risk devices with a read-only tool-calling AI agent backed by NIST NVD CVE lookups, and isolates flagged devices only after explicit admin approval with one-click undo.
 
 - **Live Public Azure Demo (Synthetic Data Only):** [Open Demo Dashboard](https://ca-iotsentinel-demo-dashboard.victoriousground-8dc2fc1f.westus3.azurecontainerapps.io)
-  - Demo accounts: `admin` / `admin-local-dev` (full review, AI investigation, approve and undo) or `viewer` / `viewer-local-dev` (read-only)
+  - Demo accounts: `admin` / `admin-local-dev` (full review, AI investigation, approve, and undo) or `viewer` / `viewer-local-dev` (read-only)
   - Runs 100% synthetic devices (`Demo Mode` badge visible in the top bar; zero real home network data)
 
 ## System Architecture
@@ -40,48 +40,24 @@ flowchart LR
     end
 ```
 
-## Verified Build Status (Phases 0 to 8)
+## Components
 
-| Phase | Scope | Verification |
-| --- | --- | --- |
-| Phase 0 | Monorepo layout, safety guardrails, `.gitignore` and manual CI workflows | Complete |
-| Phase 1 | Python subnet-locked scanner (ARP, mDNS, SSDP, gentle rate-limited TCP + banners) | Complete (verified live on Windows PC) |
-| Phase 2 | Offline IEEE MAC OUI lookup, randomized MAC detection, 11-type fingerprinting and risk rules | Complete (verified with fixture test suite) |
-| Phase 3 | Java 21 / Spring Boot 3 API, PostgreSQL 16 + Flyway, React + TypeScript UI and Docker Compose | Complete (verified locally and via Testcontainers) |
-| Phase 4 | Deterministic 25-device synthetic Demo Mode, overnight arrivals and full-history Gitleaks scan | Complete (verified with zero leaks) |
-| Phase 5 | Azure Container Apps (Workload Profiles), Service Bus, Key Vault, Entra ID and Bicep IaC | Complete (Demo deployed and live in Azure `westus3`) |
-| Phase 6 | Guardrailed AI investigation agent (`mock`, Anthropic Claude, Azure OpenAI) + NVD CVE lookup | Complete (100% recall and precision on 18-device eval) |
-| Phase 7 | Human-in-the-loop Approve, Reject and One-Click Undo workflow + pluggable enforcers | Complete (verified with RBAC integration and unit tests) |
-| Phase 8 | Sliding-window rate limits, CSP/security headers, 220-device load test and portfolio docs | Complete (all suites green) |
+- **`agent/` (Python 3):** Subnet-locked LAN scanner (ARP, passive mDNS, single-packet SSDP, rate-limited TCP banner checks), offline IEEE OUI vendor lookup with randomized-MAC detection, 11-category fingerprinting, deterministic risk rules, 25-device Demo Mode generator, Service Bus publisher/consumer, and pluggable enforcement adapters (`simulated`, `pihole`, `alert_only`).
+- **`platform/` (Java 21 / Spring Boot 3):** REST API, PostgreSQL 16 with Flyway migrations and JSONB columns, Spring Security (local HS256 JWT or Microsoft Entra ID OAuth2), sliding-window rate limits, guardrailed AI triage agent (`mock`, Anthropic Claude, Azure OpenAI) + cached NIST NVD CVE 2.0 lookups, and human-in-the-loop Approve / Reject / Undo workflow.
+- **`dashboard/` (React / TypeScript / Vite):** Operations console served behind Nginx (HTTP/1.1 upstream proxy + CSP/security headers) with live SSE updates and polling fallback.
+- **`infra/` (Azure Bicep):** Declarative provisioning for Container Apps (Consumption Workload Profiles), Service Bus, Key Vault with Managed Identity RBAC, optional Managed PostgreSQL vs. sidecar toggle, and monthly budget alerts.
 
-## Verification & Benchmark Scorecard
+## Safety Controls
 
-All numbers below are measured directly against the repository's automated tests (never mocked away on the database layer):
+1. **Strict private subnet lock:** Both [`SubnetGuard`](agent/iot_sentinel_agent/subnet_guard.py) (Python) and [`SubnetGuardService`](platform/src/main/java/com/matthewuhlar/iotsentinel/security/SubnetGuardService.java) (Java) reject public IPs, loopback, link-local, overly broad CIDRs, and any address outside `ALLOWED_SUBNET`.
+2. **Read-only discovery:** No exploits, no credential guessing, and no SSDP `LOCATION` auto-fetches. TCP checks are rate-limited by default.
+3. **Human approval for any network change:** The AI agent has no execution tool and can only propose a pending action. Only `ROLE_ADMIN` can approve, reject, or undo; `VIEWER` and `X-Agent-Token` receive `403 Forbidden`.
+4. **Prompt-injection boundaries:** Device-supplied hostnames, banners, and HTTP titles are sanitized, truncated, wrapped in `[UNTRUSTED_DEVICE_DATA]` delimiters in LLM prompts, and rendered as plain text inside labeled UI containers.
+5. **Secrets & abuse controls:** Secrets stay in git-ignored `.env` files locally and Azure Key Vault in the cloud. Per-IP sliding-window rate limits guard `/api/auth/login`, `/api/scans`, and `/api/agent/**`, and the AI agent enforces per-run and daily token caps.
 
-| Metric | Measured Result | How It Was Verified |
-| --- | --- | --- |
-| Java / Spring Boot automated tests | **28 / 28 passing** | `mvn test` with real PostgreSQL 16 Testcontainers |
-| Python home agent automated tests | **67 / 67 passing** | `pytest` covering subnet lock, OUI, risk, Service Bus and enforcers |
-| AI agent vulnerability recall | **100.0% (10 / 10 planted issues)** | `AgentEvaluationTest` over an 18-device PostgreSQL network |
-| AI agent precision / clean false alarms | **100.0% precision / 0 false alarms** | 8 clean devices plus an adversarial prompt-injection banner device |
-| 220-device single-scan ingestion | **3,471 ms (63.4 devices/sec)** | `IngestionLoadTest` against real PostgreSQL 16 |
-| Idempotent duplicate scan replay | **81 ms (0 duplicate rows)** | Re-posting identical `external_scan_id` |
-| Summary + 50-device paginated query | **594 ms** | `GET /api/summary` + `GET /api/devices?size=50` on 220 devices |
-| Frontend dependency vulnerabilities | **0 vulnerabilities** | `npm audit --audit-level=moderate` |
-| Full-history secret scan | **0 leaks found** | Official `zricethezav/gitleaks` across full git history |
+## Quickstart (Local Demo Mode)
 
-## Safety Rules Enforced in Code
-
-1. **Strict private subnet lock:** Both [`SubnetGuard`](agent/iot_sentinel_agent/subnet_guard.py) (Python) and [`SubnetGuardService`](platform/src/main/java/com/matthewuhlar/iotsentinel/security/SubnetGuardService.java) (Java) refuse any public IP, loopback, link-local, overly broad CIDR or address outside `ALLOWED_SUBNET`.
-2. **Detect, never attack:** Zero exploits, zero credential guessing, zero brute force and zero denial-of-service probes. Gentle pacing caps TCP checks by default.
-3. **Human approval for any network change:** The AI agent has no execution tool and can only propose an action (`status = pending`). Only an authenticated `ROLE_ADMIN` user can approve, reject or undo; both `VIEWER` users and the `X-Agent-Token` receive `403 Forbidden` on decision endpoints.
-4. **Prompt-injection defense in depth:** All device-supplied hostnames, service banners and HTTP titles are sanitized, truncated, wrapped in `[UNTRUSTED_DEVICE_DATA]...[/UNTRUSTED_DEVICE_DATA]` delimiters with explicit system prompt warnings and rendered in "Untrusted device text" boxes in the UI.
-5. **Hard public/private data boundary:** Secrets stay in git-ignored `.env` files locally and Azure Key Vault secret references in the cloud. Every public environment and screenshot uses deterministic synthetic data from Demo Mode.
-6. **Abuse & cost controls:** Per-IP sliding-window rate limits (`429 Too Many Requests`) guard `/api/auth/login`, `/api/scans` and `/api/agent/**`; the AI agent enforces per-run step/token caps plus a daily PostgreSQL-backed token budget; Bicep provisions a monthly Azure Consumption Budget alert at \$10 USD.
-
-## Quickstart: Run Locally in 30 Seconds (Demo Mode)
-
-Clone the repository and run the full stack with synthetic data (never touches your real LAN):
+Runs the full stack with 25 synthetic devices (never touches your real LAN):
 
 ```bash
 git clone https://github.com/Matthew-Uhlar/iot-sentinel.git
@@ -91,52 +67,49 @@ docker compose up --build
 
 Open `http://localhost:3000` and sign in with `admin` / `admin-local-dev` (or `viewer` / `viewer-local-dev`):
 
-1. Review the 25 synthetic devices, 29 rule findings and 6 alerts (including overnight arrivals).
-2. Click `Front-Door-Camera.local` and click **Investigate with AI** to run the multi-step CVE lookup and see the full tool trace.
-3. Open the **Actions** tab (or scroll to **Actions & Approvals** inside the device drawer), click **Approve & Execute** to isolate the simulated device and then test **One-Click Undo**.
-4. Swagger / OpenAPI docs run at `http://localhost:8080/swagger-ui.html`.
-5. Run the 220-device HTTP ingestion benchmark anytime with `python3 infra/scripts/load-test-200.py`.
-6. Stop and wipe demo volumes with `docker compose down -v`.
+1. Inspect the 25 synthetic devices, deterministic findings, and overnight-arrival alerts.
+2. Select `Front-Door-Camera.local` and click **Investigate with AI** to inspect the CVE lookup and tool trace.
+3. Open **Actions**, click **Approve & Execute** to isolate the simulated device, and test **One-Click Undo**.
+4. OpenAPI docs are available at `http://localhost:8080/swagger-ui.html`.
+5. Stop and remove demo containers/volumes with `docker compose down -v`.
 
-### Running Against Your Own Home Network (Private Mode)
+### Running Against a Private Home Network
 
-1. Copy `.env.example` to `.env`, set `ALLOWED_SUBNET` to your home CIDR and replace all local dev passwords and tokens (`.env` is git-ignored).
-2. Start only the platform containers without `demo-agent`:
+1. Copy `.env.example` to `.env`, set `ALLOWED_SUBNET` to your home CIDR, and replace all local dev passwords and tokens.
+2. Start only the core services without `demo-agent`:
    ```bash
    docker compose up --build -d postgres platform dashboard
    ```
-3. Run the Python home agent on a local machine inside your LAN with `--real --upload` (see [agent/README.md](agent/README.md)).
-4. For Azure cloud deployment (`demo` or `private` with Microsoft Entra ID MFA), see [infra/README.md](infra/README.md).
+3. Run the Python home agent inside your LAN with `--real --upload` (see [agent/README.md](agent/README.md)).
+4. For Azure cloud deployment (`demo` or `private` with Entra ID MFA), see [infra/README.md](infra/README.md).
 
-## Key Engineering Decisions & Lessons Learned
+## Testing & Benchmarks
 
-Every architectural decision across all eight phases is recorded in [docs/decisions.md](docs/decisions.md) (**D01 through D49**). Highlights from building and deploying this end to end:
+- **Java / Spring Boot:** `cd platform && mvn test` — 28 tests covering unit logic, RBAC, guardrails, an 18-device AI evaluation suite (`AgentEvaluationTest`), and a 220-device scan ingestion benchmark (`IngestionLoadTest`) against PostgreSQL 16 via Testcontainers.
+- **Python agent:** `cd agent && pytest` — 67 offline unit tests covering `SubnetGuard`, OUI/fingerprinting, risk rules, Demo Mode, Service Bus publishing, and enforcers.
+- **Standalone HTTP load test:** `python3 infra/scripts/load-test-200.py` (220-device scan ingestion, idempotent duplicate replay, and paginated queries).
+- **Secret scanning:** Full-history scan configured with `.gitleaks.toml`.
 
-- **Azure for Students real-world constraints:** Deploying on a real \$100 Azure for Students subscription surfaced four genuine platform constraints that shaped the Bicep IaC: regional allowlist policies (`westus3` selected), PostgreSQL Flexible Server SKU quota restrictions (solved with a parameterized `useManagedPostgres` toggle defaulting to an in-pod PostgreSQL 16 sidecar for the student demo while keeping Managed PostgreSQL one flag away), Azure Container Apps defaulting new environments to Express mode (solved by pinning `environmentMode: 'WorkloadProfiles'` with the serverless `Consumption` profile to keep Key Vault secret references and sidecars) and ACR Tasks being disabled on student credits (solved via local `--platform linux/amd64` Docker builds pushed through keyless `az acr login`).
-- **Nginx HTTP/1.1 & CORS proxy alignment:** Azure Container Apps' internal Envoy ingress rejects Nginx's default HTTP/1.0 upstream requests with `426 Upgrade Required`. Forwarding a browser `Origin` header after rewriting `Host` also triggers Spring Security CORS rejections. Pinning `proxy_http_version 1.1;` and stripping `Origin` on the internal `/api/` proxy resolved both cleanly.
-- **Designing around real consumer routers:** Many ISP-managed consumer routers, including the one on my home network, expose no local LAN control API. Rather than faking router integration, Phase 7 uses a pluggable `DeviceEnforcer` interface with `AlertOnlyEnforcer` (step-by-step manual pause and unpause checklist), `PiholeEnforcer` (real Pi-hole v6 DNS group isolation) and `SimulatedEnforcer` (Demo Mode).
-- **MAC randomization:** Modern phones and laptops set the IEEE locally administered bit (`0x02`), which makes OUI vendor lookups unreliable. The fingerprinting engine explicitly detects randomized MACs and falls back to mDNS, SSDP and reverse DNS signals instead of mislabeling vendors.
+## Engineering Notes & Trade-offs
+
+Detailed architecture decisions live in [docs/decisions.md](docs/decisions.md). A few real-world constraints encountered while deploying:
+
+- **Azure for Students constraints:** Deploying in `westus3` hit PostgreSQL Flexible Server SKU restrictions, Container Apps Express-mode defaults (which block Key Vault secret references and sidecars), and disabled ACR Tasks. Solved with a `useManagedPostgres` Bicep toggle (defaulting to an in-pod PostgreSQL 16 sidecar for the student demo), explicit `WorkloadProfiles` Consumption mode, and local `--platform linux/amd64` Docker builds pushed via `az acr login`.
+- **Nginx HTTP/1.1 & CORS alignment:** Container Apps' Envoy ingress rejects Nginx's default HTTP/1.0 proxy requests (`426 Upgrade Required`), and forwarding the browser `Origin` header after rewriting `Host` triggers Spring Security CORS rejections. Setting `proxy_http_version 1.1` and clearing `Origin` on the internal `/api/` proxy fixed both.
+- **ISP-managed consumer routers:** Many home routers expose no local LAN control API. Rather than faking router integration, isolation sits behind a pluggable `DeviceEnforcer` interface (`AlertOnlyEnforcer`, `PiholeEnforcer` for Pi-hole v6 DNS groups, and `SimulatedEnforcer`).
+- **Randomized MAC addresses:** Modern phones and laptops set the IEEE locally administered bit (`0x02`), making OUI lookups unreliable. The classifier detects randomized MACs explicitly and falls back to mDNS, SSDP, and reverse DNS signals.
 
 ## Repository Layout
 
 ```text
 iot-sentinel/
-├── agent/                  # Python 3 scanner, OUI/risk engine, Demo Mode, Service Bus & pluggable enforcers
-├── platform/               # Java 21 / Spring Boot 3 API, Flyway schema, guardrailed AI agent & Testcontainers
-├── dashboard/              # React / TypeScript / Vite console & hardened Nginx HTTP/1.1 proxy
-├── infra/                  # Azure Bicep IaC, PowerShell/Bash deploy scripts & 220-device load test script
-├── docs/                   # Architecture diagram, Windows/router notes & 49-entry decision log
-├── .github/workflows/      # Manual CI workflows (Gitleaks & full build/test via workflow_dispatch)
-├── docker-compose.yml      # One-command local PostgreSQL, platform, dashboard & demo-agent stack
-├── .gitleaks.toml          # Full-history secret scan rules
-└── .env.example            # Safe local configuration template
+├── agent/                  # Python 3 LAN scanner, OUI/risk engine, Demo Mode, Service Bus & enforcers
+├── platform/               # Java 21 / Spring Boot 3 API, Flyway schema, AI agent & Testcontainers tests
+├── dashboard/              # React / TypeScript / Vite UI & Nginx reverse proxy
+├── infra/                  # Azure Bicep IaC, deploy scripts & 220-device load test script
+├── docs/                   # Architecture notes, environment setup & decision log
+├── .github/workflows/      # Manual CI workflows (Gitleaks & build/test via workflow_dispatch)
+├── docker-compose.yml      # Local PostgreSQL, platform, dashboard & demo-agent stack
+├── .gitleaks.toml          # Secret scan rules
+└── .env.example            # Local configuration template
 ```
-
-## Recording a Public Demo Walkthrough
-
-Confirm the amber **Demo Mode** badge is visible in the top bar before capturing any screenshots or video:
-
-1. Open the live Azure Demo URL (or start fresh locally with `docker compose down -v && docker compose up --build -d`).
-2. Sign in as `admin` / `admin-local-dev` and show the 25 synthetic devices, risk distribution and live SSE indicator.
-3. Click `Front-Door-Camera.local`, highlight the "Untrusted device text" banner warning and click **Investigate with AI** to generate CVE findings, a pending isolation proposal and the tool trace.
-4. Switch to **Actions**, click **Approve & Execute** to isolate the device, show its status change to `isolated` and click **One-Click Undo** to restore it cleanly.

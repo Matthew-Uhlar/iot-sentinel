@@ -1,4 +1,4 @@
-"""Offline unit tests for the Phase 5 Azure Service Bus publisher."""
+"""Offline unit tests for the Azure Service Bus publisher."""
 
 from unittest.mock import MagicMock
 

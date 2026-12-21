@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Phase 8 ingestion benchmark verifying PostgreSQL 16 handles a 220-device scan
+ * Ingestion benchmark verifying PostgreSQL 16 handles a 220-device scan
  * smoothly, stays idempotent on duplicate delivery and serves paginated queries quickly.
  */
 @SpringBootTest
@@ -98,7 +98,7 @@ class IngestionLoadTest {
 
         double throughput = deviceCount / Math.max(0.001, ingestMs / 1000.0);
         System.out.printf(
-                "=== Phase 8 Load Benchmark ===%n"
+                "=== Ingestion Load Benchmark ===%n"
                         + "Devices ingested: %d | First ingest: %d ms (%.1f devices/sec)%n"
                         + "Duplicate replay: %d ms | Summary + paginated query: %d ms%n",
                 deviceCount, ingestMs, throughput, dupMs, queryMs

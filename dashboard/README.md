@@ -1,6 +1,6 @@
 # Dashboard (`dashboard/`)
 
-*Status: Phase 3 implemented and verified (`tsc -b && vite build`). Microsoft Entra ID sign-in (Phase 5), AI findings view (Phase 6) and isolation approval controls (Phase 7) are planned next.*
+React and TypeScript operations console for device inventory, alerts, AI investigation traces, and approval-gated isolation actions (with local JWT and Microsoft Entra ID MSAL sign-in).
 
 ## Stack and design choices
 

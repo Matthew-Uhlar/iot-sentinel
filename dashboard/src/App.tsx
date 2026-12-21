@@ -56,7 +56,7 @@ export default function App() {
   const [onlyUnreadAlerts, setOnlyUnreadAlerts] = useState(false);
   const [alertPageNum, setAlertPageNum] = useState(0);
 
-  // Actions state (Phase 7 approval queue)
+  // Actions state (approval queue)
   const [actionsPage, setActionsPage] = useState<PageResponse<ActionItem> | null>(null);
   const [actionStatusFilter, setActionStatusFilter] = useState('');
   const [actionPageNum, setActionPageNum] = useState(0);

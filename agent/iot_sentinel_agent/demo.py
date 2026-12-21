@@ -1,4 +1,4 @@
-"""Deterministic simulated home network generator for Demo Mode (Phase 4).
+"""Deterministic simulated home network generator for Demo Mode.
 
 Generates 25 realistic synthetic home devices inside the configured allowed
 subnet (default 192.168.1.0/24) with deterministic synthetic MACs (combining

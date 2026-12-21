@@ -1,4 +1,4 @@
-"""Unit tests for Phase 2 fingerprinting and deterministic risk scoring using saved sample data."""
+"""Unit tests for fingerprinting and deterministic risk scoring using saved sample data."""
 
 import json
 from pathlib import Path

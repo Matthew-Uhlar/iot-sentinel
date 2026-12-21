@@ -1,30 +1,30 @@
 # Architecture and Engineering Decision Log
 
-This living document records every major language, framework, security and architecture decision made while building IoT Sentinel. A new section is added in each phase so every choice is easy to review and explain in interviews.
+This document records the core language, framework, security, and architecture decisions made while building IoT Sentinel.
 
 ---
 
-## Phase 0: Repository Setup and Safety Foundation
+## Repository Layout and Safety Foundation
 
 ### D01: Five-folder monorepo layout
 - **Decision:** Organize the repository into `agent/`, `platform/`, `dashboard/`, `infra/` and `docs/`.
-- **Why:** Keeps the Python scanner, Java Spring Boot services, React UI, Azure infrastructure and docs cleanly separated while letting a reviewer clone one repository and run everything together with Docker Compose (Phase 3+).
-- **Alternative considered:** Separate repositories per service. Rejected because cross-repo coordination adds friction for a single developer and makes local demo setup harder for interviewers.
+- **Why:** Keeps the Python scanner, Java Spring Boot services, React UI, Azure infrastructure and docs cleanly separated while letting a reviewer clone one repository and run everything together with Docker Compose.
+- **Alternative considered:** Separate repositories per service. Rejected because cross-repo coordination adds friction for a single developer and complicates local demo setup.
 
-### D02: Private repo first with manual-only GitHub Actions
-- **Decision:** Keep the repository private until Phase 4 (demo mode) is finished, block `.env`, `scans/`, `logs/` and `*.tfstate` in `.gitignore` and configure `.github/workflows/secret-scan.yml` to run only via `workflow_dispatch`.
-- **Why:** Prevents accidental exposure of real home network data during early development while respecting GitHub Actions credit limits by running tests and secret checks locally instead of on every push.
+### D02: Private development first with manual-only GitHub Actions
+- **Decision:** Keep local scan data private, block `.env`, `scans/`, `logs/` and `*.tfstate` in `.gitignore`, and configure `.github/workflows/secret-scan.yml` to run via `workflow_dispatch`.
+- **Why:** Prevents accidental exposure of real home network data during development while respecting GitHub Actions credit limits by running tests and secret checks locally instead of on every push.
 
 ### D03: Pluggable enforcement design for an ISP-managed home router
-- **Decision:** Plan Phase 7 isolation behind an enforcement interface supporting `simulated` (demo mode), `pihole` (DNS blocking) and `alert_only` (audit trail plus manual pause checklist).
+- **Decision:** Abstract isolation behind an enforcement interface supporting `simulated` (demo mode), `pihole` (DNS blocking) and `alert_only` (audit trail plus manual pause checklist).
 - **Why:** The target home router is ISP-managed through a mobile app and does not expose a local LAN API. Decoupling enforcement behind an interface keeps the approval workflow honest today and allows adding OpenWrt, UniFi or pfSense adapters later without changing the platform API or queue contract.
 
 ---
 
-## Phase 1: Python Home Network Scanner
+## Python Home Network Scanner
 
 ### D04: Python 3.11+ for the local home agent (and Java 21 / Spring Boot 3 for the platform)
-- **Decision:** Build the local LAN scanner in Python while keeping Java 21 and Spring Boot 3 for the entire cloud platform (`platform/`, starting in Phase 3).
+- **Decision:** Build the local LAN scanner in Python while keeping Java 21 and Spring Boot 3 for the backend platform (`platform/`).
 - **Why:** Python has mature Layer-2 packet and multicast discovery libraries (`scapy`, `zeroconf`) and runs lightly on a Windows PC or Raspberry Pi without needing a JVM on the home machine. Meanwhile, Java 21 and Spring Boot 3 own the backend API, database, security, messaging, AI orchestration and approval workflows where Java shines.
 
 ### D05: Hard-coded RFC 1918 subnet lock in `SubnetGuard`
@@ -45,7 +45,7 @@ This living document records every major language, framework, security and archi
 
 ### D09: Pydantic v2 models and explicit `UntrustedText` wrapping
 - **Decision:** Model all scan reports and configuration with Pydantic v2 (`ScanReport`, `DeviceRecord`, `PortObservation`) and wrap every device-supplied string (hostnames, mDNS/SSDP values, TCP banners and HTTP titles) in `UntrustedText` with control characters stripped, length capped at 512 chars and `"untrusted": true` serialized in JSON.
-- **Why:** Gives Python strong contract validation comparable to Java DTOs and Bean Validation while laying down prompt-injection defense from Phase 1 before the Phase 6 AI agent ever reads device metadata.
+- **Why:** Gives Python strong contract validation comparable to Java DTOs and Bean Validation while enforcing prompt-injection defense at ingestion time before the AI investigation agent reads device metadata.
 
 ### D10: Constructor-style dependency injection and offline `pytest` suite
 - **Decision:** Inject discovery, port-scanning, clock and sleep functions into `NetworkScanner` and `RateLimiter` so all tests run offline without opening sockets.
@@ -53,7 +53,7 @@ This living document records every major language, framework, security and archi
 
 ---
 
-## Phase 2: MAC OUI Vendor Lookup, Fingerprinting and Risk Rules
+## MAC OUI Vendor Lookup, Fingerprinting and Risk Rules
 
 ### D11: Pure-Python `netaddr` for offline IEEE OUI lookups plus optional CSV override
 - **Decision:** Use `netaddr` (pure Python, bundled official IEEE OUI registry) wrapped in `OuiLookup` (`agent/iot_sentinel_agent/oui.py`), with support for a local `--oui-file` IEEE `oui.csv` override.
@@ -62,7 +62,7 @@ This living document records every major language, framework, security and archi
 
 ### D12: Explicit locally administered (randomized) MAC detection
 - **Decision:** Inspect bit 1 (`0x02`) of the first MAC octet before calling the IEEE OUI registry. When set, flag `mac_randomized = true` and return `vendor = null`.
-- **Why:** Observed directly on the real Phase 1 home scan (phones, tablets and modern router interfaces use randomized MACs). Checking the IEEE locally administered bit prevents false OUI misses or bogus vendor labels and explains clearly why some devices have no manufacturer string.
+- **Why:** Observed directly on real home scans (phones, tablets and modern router interfaces use randomized MACs). Checking the IEEE locally administered bit prevents false OUI misses or bogus vendor labels and explains clearly why some devices have no manufacturer string.
 
 ### D13: Evidence-weighted deterministic device classifier with explainable reasons
 - **Decision:** Classify devices in `fingerprint.py` by combining additive evidence weights from MAC vendor, hostname keywords, mDNS service types, SSDP headers, open ports, HTTP page titles and gateway `.1` position, returning `device_type`, `type_confidence` (`0.0` to `0.99`) and `fingerprint_reasons`.
@@ -70,19 +70,19 @@ This living document records every major language, framework, security and archi
 
 ### D14: Deterministic rule-based risk engine separated from future AI judgment
 - **Decision:** Score risks in `risk.py` with explicit rules (`telnet_open`, `unencrypted_admin_page`, `upnp_exposed`, `plaintext_iot_protocol`, `unknown_device`, `newly_appeared_device`, `legacy_firmware_banner` and `versioned_software_banner`) capped at 0 to 100 and mapped to `low`, `medium`, `high` or `critical`.
-- **Why:** Core security facts must be repeatable, fast and free of LLM hallucinations. Distinguishing plain HTTP without HTTPS (or with an admin title) from HTTPS-accompanied redirect ports avoids false medium alarms on routers that redirect port 80 to 443, while extracting versioned banners (`lighttpd/1.4.59`, `Boa/0.94.14rc21`) hands structured inputs to the Phase 6 AI agent for NVD CVE lookup.
+- **Why:** Core security facts must be repeatable, fast and free of LLM hallucinations. Distinguishing plain HTTP without HTTPS (or with an admin title) from HTTPS-accompanied redirect ports avoids false medium alarms on routers that redirect port 80 to 443, while extracting versioned banners (`lighttpd/1.4.59`, `Boa/0.94.14rc21`) hands structured inputs to the AI triage agent for NVD CVE lookup.
 
-### D15: Stateless baseline comparison via `--baseline` before Phase 3 PostgreSQL persistence
-- **Decision:** Support passing a prior JSON scan file via `--baseline` so Phase 2 can immediately detect and alert on newly appeared devices (`is_new_device` and `ScanAlert`) by comparing stable MAC identities.
-- **Why:** Delivers the full Phase 2 rule set today in the standalone CLI while aligning directly with Phase 3 where PostgreSQL `device.first_seen` takes over baseline tracking automatically.
+### D15: Stateless baseline comparison via `--baseline` alongside PostgreSQL persistence
+- **Decision:** Support passing a prior JSON scan file via `--baseline` so the standalone CLI can detect and alert on newly appeared devices (`is_new_device` and `ScanAlert`) by comparing stable MAC identities.
+- **Why:** Keeps the CLI useful on its own without a database while aligning with the platform where PostgreSQL `device.first_seen` handles baseline tracking automatically.
 
 ---
 
-## Phase 3: Java 21 / Spring Boot 3 Platform, PostgreSQL and React Dashboard
+## Java 21 / Spring Boot 3 Platform, PostgreSQL and React Dashboard
 
 ### D16: Java 21, Spring Boot 3.3.5 and Maven for `platform/`
 - **Decision:** Build the backend platform in Java 21 with Spring Boot 3.3.5, Spring Web, Spring Data JPA, Spring Security, Jakarta Bean Validation and Springdoc OpenAPI (Swagger UI) using Maven (`platform/pom.xml`).
-- **Why:** Matches your existing portfolio repos (`supportflow-helpdesk` and `ai-project-management-assistant`) and directly demonstrates enterprise Java backend layering (`controller`, `service`, `repository`, `entity`, `dto` and `security`) sought by target employers.
+- **Why:** Keeps the backend stack consistent with my other Java projects (`supportflow-helpdesk` and `ai-project-management-assistant`) with clean layering across `controller`, `service`, `repository`, `entity`, `dto`, and `security`.
 
 ### D17: PostgreSQL 16 with Flyway migrations and JSONB columns
 - **Decision:** Manage schema changes with Flyway (`V1__initial_schema.sql`), enforce `spring.jpa.hibernate.ddl-auto=validate` and store variable scan details (`open_ports`, `services`, `banners`, `evidence`, `fingerprint_reasons`, `software_hints`, `tool_calls` and `details`) in PostgreSQL `JSONB` columns via Hibernate 6 `@JdbcTypeCode(SqlTypes.JSON)`.
@@ -90,11 +90,11 @@ This living document records every major language, framework, security and archi
 
 ### D18: Dual-layer `ALLOWED_SUBNET` enforcement and idempotent scan ingestion
 - **Decision:** Re-enforce RFC 1918 and `ALLOWED_SUBNET` boundaries in Java (`SubnetGuardService`) before persisting any scan. Also enforce a `UNIQUE` constraint on `scan.external_scan_id` so re-submitting the same `scan_id` returns `200 OK` (`duplicate: true`) without duplicating rows.
-- **Why:** Defense in depth ensures a misconfigured or compromised agent cannot push out-of-scope data into the platform. Idempotency by `external_scan_id` prepares the ingestion service directly for Phase 5 Azure Service Bus at-least-once delivery.
+- **Why:** Defense in depth ensures a misconfigured or compromised agent cannot push out-of-scope data into the platform. Idempotency by `external_scan_id` supports Azure Service Bus at-least-once delivery cleanly.
 
 ### D19: Role-based Spring Security with local HS256 JWT and constant-time agent token
 - **Decision:** Protect dashboard endpoints with stateless JWTs (`jjwt 0.12.6`) supporting `ADMIN` and `VIEWER` roles. Protect `POST /api/scans` with `AgentTokenFilter` using constant-time `MessageDigest.isEqual` comparison on `X-Agent-Token`.
-- **Why:** Keeps local Phase 3 authentication clean and stateless while matching the role model that Microsoft Entra ID OAuth2 replaces in Phase 5. Constant-time comparison prevents timing side-channel leaks on the agent token.
+- **Why:** Keeps local authentication clean and stateless while matching the role model used by Microsoft Entra ID OAuth2 in Azure. Constant-time comparison prevents timing side-channel leaks on the agent token.
 
 ### D20: Server-Sent Events (SSE) with polling fallback for live dashboard updates
 - **Decision:** Expose `/api/events/stream` via Spring MVC `SseEmitter` (`LiveEventService`) so connected dashboards refresh immediately on `scan_ingested` and `alert_acknowledged` events, paired with a 15-second polling fallback.
@@ -114,11 +114,11 @@ This living document records every major language, framework, security and archi
 
 ---
 
-## Phase 4: Demo Mode and Simulated Network
+## Demo Mode and Simulated Network
 
 ### D24: Deterministic 25-device synthetic network generator (`agent/iot_sentinel_agent/demo.py`)
 - **Decision:** Build a deterministic simulated LAN generator with 25 fake home devices (23 baseline devices in wave 1 plus 2 overnight arrivals in wave 2) covering every device category (`camera`, `tv`, `printer`, `phone`, `laptop`, `desktop`, `smart_plug`, `router`, `smart_speaker`, `iot_hub` and `unknown`) and planted security issues (Telnet + Boa + RTSP on cameras, RomPager + UPnP on the router, plaintext MQTT on a smart plug, unencrypted HTTP admin panels and unknown randomized-MAC devices).
-- **Why:** Anyone cloning the repository can run `docker compose up --build` and inspect a realistic security console with zero real home network data. The planted issues also form the foundation for the Phase 6 AI agent evaluation suite.
+- **Why:** Anyone cloning the repository can run `docker compose up --build` and inspect a realistic security console with zero real home network data. The planted issues also form the foundation for the AI agent evaluation suite.
 
 ### D25: Synthetic MAC generation using public IEEE OUIs plus SHA-256 NIC bytes
 - **Decision:** Generate demo MAC addresses by combining real public IEEE vendor OUI prefixes (or locally administered prefixes for randomized MAC devices) with the first three bytes of `SHA-256("iot-sentinel-demo:" + device_seed)`.
@@ -134,7 +134,7 @@ This living document records every major language, framework, security and archi
 
 ---
 
-## Phase 5: Azure Cloud Architecture, Service Bus, Key Vault and Entra ID
+## Azure Cloud Architecture, Service Bus, Key Vault and Entra ID
 
 ### D28: Azure Bicep IaC instead of Terraform
 - **Decision:** Define the entire Azure deployment in declarative Bicep templates (`infra/bicep/main.bicep`, `params.demo.bicepparam` and `params.private.bicepparam`) with interactive confirmation scripts (`deploy-azure.ps1` and `deploy-azure.sh`).
@@ -162,7 +162,7 @@ This living document records every major language, framework, security and archi
 
 ---
 
-## Phase 6: Guardrailed AI Investigation Agent
+## Guardrailed AI Investigation Agent
 
 ### D34: Provider-agnostic `LlmClient` interface (`mock`, `anthropic` and `azure-openai`)
 - **Decision:** Keep the AI model behind a clean Java interface (`LlmClient`) with three implementations: `AnthropicLlmClient` (direct Claude Messages API tool use via Spring `RestClient`), `AzureOpenAiLlmClient` (Azure OpenAI tool calling usable on student credit) and `DeterministicMockLlmClient` (default `AI_PROVIDER=mock`).
@@ -206,7 +206,7 @@ This living document records every major language, framework, security and archi
 
 ---
 
-## Phase 7: Approval-Gated Isolation & Pluggable Enforcers
+## Approval-Gated Isolation & Pluggable Enforcers
 
 ### D44: Strict human-admin approval state machine with one-click undo (`ActionService` & `ActionController`)
 - **Decision:** Enforce an explicit lifecycle (`pending` -> `completed` or `dispatched` -> `reverted`, or `pending` -> `rejected`) behind `ROLE_ADMIN`-only endpoints (`/api/actions/{id}/approve`, `/reject`, `/undo`). `ROLE_VIEWER` and `ROLE_AGENT` tokens receive `403 Forbidden` on every decision route; `ROLE_AGENT` is restricted strictly to scan upload and `/api/actions/{id}/result` callbacks. Every transition re-validates `ALLOWED_SUBNET` and appends to `audit_log`.
@@ -222,7 +222,7 @@ This living document records every major language, framework, security and archi
 
 ---
 
-## Phase 8: Security Hardening, Load Testing & Portfolio Polish
+## Security Hardening & Load Testing
 
 ### D47: Zero-dependency per-IP sliding-window rate limiter (`RateLimitFilter`)
 - **Decision:** Add a pure-Java `OncePerRequestFilter` (`RateLimitFilter`) before Spring Security authentication enforcing per-client-IP sliding-window caps on `POST /api/auth/login` (15/min), `POST /api/scans` (60/min) and `POST /api/agent/**` (30/min), returning `429 Too Many Requests` with `Retry-After: 60`.

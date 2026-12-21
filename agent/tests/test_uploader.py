@@ -1,4 +1,4 @@
-"""Offline unit tests for the Phase 3 platform HTTP scan uploader."""
+"""Offline unit tests for the platform HTTP scan uploader."""
 
 from unittest.mock import MagicMock
 

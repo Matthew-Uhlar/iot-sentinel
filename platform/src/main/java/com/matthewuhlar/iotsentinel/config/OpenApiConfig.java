@@ -17,7 +17,7 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("IoT Sentinel Platform API")
                         .version("0.1.0")
-                        .description("Agentless home network visibility, risk scoring and alerting API (Phase 3)"))
+                        .description("Agentless home network visibility, risk scoring, AI triage, and approval-gated isolation API"))
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"))
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth", new SecurityScheme()

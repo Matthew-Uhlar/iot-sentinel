@@ -1,4 +1,4 @@
-// IoT Sentinel Azure Infrastructure (Phase 5)
+// IoT Sentinel Azure Infrastructure
 // Cost-optimized for Azure for Students ($100 credit):
 //   - Container Apps Consumption plan
 //   - Service Bus Basic tier with scan-reports and commands queues

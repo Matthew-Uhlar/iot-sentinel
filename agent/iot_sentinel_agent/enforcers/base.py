@@ -1,4 +1,4 @@
-"""Base contract and safety models for pluggable Phase 7 device enforcers."""
+"""Base contract and safety models for pluggable device enforcers."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # Azure Infrastructure (`infra/`)
 
-*Status: Phase 5 Bicep templates, deployment scripts, Service Bus wiring and Entra ID integration are implemented and verified locally. Live Azure provisioning waits for your Azure for Students activation and explicit confirmation.*
+Azure Bicep templates, deployment scripts, Service Bus queue wiring, Key Vault secret references, and Microsoft Entra ID configuration for deploying `demo` and `private` environments.
 
 ## Why Bicep instead of Terraform
 

@@ -79,7 +79,7 @@
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
-        <!-- Local JWT authentication (replaced by Microsoft Entra ID in Phase 5) -->
+        <!-- Local HS256 JWT authentication (used when AUTH_MODE=local) -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-api</artifactId>

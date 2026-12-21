@@ -89,7 +89,7 @@ class PortObservation(BaseModel):
 
 
 class RiskFinding(BaseModel):
-    """Deterministic security finding produced by a rule in Phase 2."""
+    """Deterministic security finding produced by a risk rule."""
 
     rule_id: str = Field(..., min_length=1, max_length=64)
     severity: FindingSeverity

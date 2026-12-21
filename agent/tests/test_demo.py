@@ -1,4 +1,4 @@
-"""Offline unit tests for Phase 4 Demo Mode and the simulated 25-device network."""
+"""Offline unit tests for Demo Mode and the simulated 25-device network."""
 
 import json
 from unittest.mock import MagicMock

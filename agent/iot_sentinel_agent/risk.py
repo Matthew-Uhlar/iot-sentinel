@@ -1,7 +1,7 @@
-"""Deterministic rule-based risk scoring engine for IoT Sentinel (Phase 2).
+"""Deterministic rule-based risk scoring engine for IoT Sentinel.
 
-Every risk score and finding in Phase 2 comes from explicit, testable rules so
-results are reproducible and easy to explain. The Phase 6 AI agent later builds
+Every risk score and finding comes from explicit, testable rules so
+results are reproducible and easy to explain. The AI triage agent builds
 on these facts by correlating software hints against the NVD CVE database.
 """
 
@@ -56,7 +56,7 @@ def evaluate_device_risk(
     *,
     known_identities: set[str] | None = None,
 ) -> RiskAssessment:
-    """Evaluate all Phase 2 deterministic risk rules against an enriched DeviceRecord."""
+    """Evaluate all deterministic risk rules against an enriched DeviceRecord."""
     findings: list[RiskFinding] = []
     alerts: list[str] = []
 
@@ -223,7 +223,7 @@ def evaluate_device_risk(
                 )
             )
 
-    # Rule 7: Legacy or versioned firmware/server banner (flagged for Phase 6 CVE lookup)
+    # Rule 7: Legacy or versioned firmware/server banner (flagged for NVD CVE lookup)
     if device.software_hints:
         hint_values = [h.value for h in device.software_hints]
         legacy_matches = [v for v in hint_values if _LEGACY_SERVER_PATTERN.search(v)]
@@ -241,10 +241,10 @@ def evaluate_device_risk(
                     evidence={
                         "legacy_banners": legacy_matches,
                         "all_software_hints": hint_values,
-                        "phase6_cve_check": True,
+                        "cve_check_recommended": True,
                     },
                     recommendation=(
-                        "Check for manufacturer firmware updates and run the Phase 6 "
+                        "Check for manufacturer firmware updates and run an "
                         "NVD CVE check against this software version."
                     ),
                 )
@@ -258,15 +258,15 @@ def evaluate_device_risk(
                     title="Versioned software banner exposed",
                     detail=(
                         "Device advertises exact software version strings that should "
-                        "be checked against known vulnerabilities in Phase 6."
+                        "be checked against known CVE records."
                     ),
                     evidence={
                         "software_hints": hint_values,
-                        "phase6_cve_check": True,
+                        "cve_check_recommended": True,
                     },
                     recommendation=(
                         "Keep firmware updated and verify these versions against NVD "
-                        "CVE records in Phase 6."
+                        "CVE records."
                     ),
                 )
             )

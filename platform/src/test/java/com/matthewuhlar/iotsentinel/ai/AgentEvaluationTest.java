@@ -22,7 +22,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Phase 6 Evaluation Suite running the guardrailed AI agent end to end against
+ * Evaluation suite running the guardrailed AI agent end to end against
  * an 18-device simulated network (10 planted security problems including a
  * prompt-injection trap banner + 8 clean devices) in real PostgreSQL 16.
  * Measures Recall, Precision and False Alarms on Clean Devices.
