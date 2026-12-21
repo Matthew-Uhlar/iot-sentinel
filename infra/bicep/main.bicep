@@ -42,6 +42,12 @@ param agentApiToken string
 @description('Local JWT signing secret when authMode=local (stored in Key Vault).')
 param jwtSecret string
 
+@description('PostgreSQL Flexible Server SKU (Standard_B1ms is smallest burstable; override if unavailable in region).')
+param postgresSkuName string = 'Standard_B1ms'
+
+@allowed(['Burstable', 'GeneralPurpose'])
+param postgresSkuTier string = 'Burstable'
+
 @description('Container image tag to deploy from ACR.')
 param imageTag string = 'latest'
 
@@ -64,11 +70,9 @@ var keyVaultName = 'kv-${substring(namePrefix, 0, min(length(namePrefix), 14))}-
 var sbNamespaceName = 'sb-${namePrefix}-${substring(suffix, 0, 6)}'
 var pgServerName = 'pg-${namePrefix}-${substring(suffix, 0, 6)}'
 var pgDbName = environmentName == 'demo' ? 'iot_sentinel_demo' : 'iot_sentinel_private'
-var isDemo = environmentName == 'demo'
 var placeholderImage = 'mcr.microsoft.com/k8se/quickstart:latest'
 var platformImage = bootstrapPlaceholders ? placeholderImage : '${acr.properties.loginServer}/iot-sentinel-platform:${imageTag}'
 var dashboardImage = bootstrapPlaceholders ? placeholderImage : '${acr.properties.loginServer}/iot-sentinel-dashboard:${imageTag}'
-var agentImage = bootstrapPlaceholders ? placeholderImage : '${acr.properties.loginServer}/iot-sentinel-agent:${imageTag}'
 
 // Built-in Azure RBAC role definition IDs
 var roleAcrPull = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
@@ -240,8 +244,8 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview'
   name: pgServerName
   location: location
   sku: {
-    name: 'Standard_B1ms'
-    tier: 'Burstable'
+    name: postgresSkuName
+    tier: postgresSkuTier
   }
   properties: {
     version: '16'
@@ -411,62 +415,6 @@ resource dashboardApp 'Microsoft.App/containerApps@2024-03-01' = {
   }
 }
 
-// Scheduled synthetic demo feeder (deployed ONLY in the public demo environment)
-resource demoAgentJob 'Microsoft.App/jobs@2024-03-01' = if (isDemo) {
-  name: 'job-${namePrefix}-seeder'
-  location: location
-  identity: {
-    type: 'UserAssigned'
-    userAssignedIdentities: {
-      '${managedIdentity.id}': {}
-    }
-  }
-  dependsOn: [
-    acrPullAssignment
-  ]
-  properties: {
-    environmentId: containerAppsEnv.id
-    configuration: {
-      triggerType: 'Manual'
-      replicaTimeout: 300
-      replicaRetryLimit: 1
-      registries: [
-        {
-          server: acr.properties.loginServer
-          identity: managedIdentity.id
-        }
-      ]
-      secrets: [
-        {
-          name: 'servicebus-send-conn'
-          value: agentSendRule.listKeys().primaryConnectionString
-        }
-      ]
-    }
-    template: {
-      containers: [
-        {
-          name: 'demo-agent'
-          image: agentImage
-          resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
-          }
-          command: ['iot-sentinel-agent']
-          args: ['--demo', '--demo-two-step', '--upload', '--transport', 'servicebus', '--compact']
-          env: [
-            { name: 'DEMO_MODE', value: 'true' }
-            { name: 'ALLOWED_SUBNET', value: '192.168.1.0/24' }
-            { name: 'AGENT_ID', value: 'azure-demo-agent' }
-            { name: 'AZURE_SERVICEBUS_CONNECTION_STRING', secretRef: 'servicebus-send-conn' }
-            { name: 'AZURE_SERVICEBUS_SCAN_QUEUE', value: 'scan-reports' }
-          ]
-        }
-      ]
-    }
-  }
-}
-
 // Monthly spending budget alert ($10 USD default)
 resource monthlyBudget 'Microsoft.Consumption/budgets@2023-05-01' = if (!empty(budgetAlertEmail)) {
   name: 'budget-${namePrefix}'
@@ -502,6 +450,7 @@ resource monthlyBudget 'Microsoft.Consumption/budgets@2023-05-01' = if (!empty(b
 
 output acrLoginServer string = acr.properties.loginServer
 output keyVaultUri string = keyVault.properties.vaultUri
+output serviceBusNamespaceName string = serviceBus.name
 output serviceBusNamespace string = '${serviceBus.name}.servicebus.windows.net'
 output postgresServerFqdn string = postgres.properties.fullyQualifiedDomainName
 output dashboardUrl string = 'https://${dashboardApp.properties.configuration.ingress.fqdn}'
