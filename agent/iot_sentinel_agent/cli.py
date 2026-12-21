@@ -1,4 +1,4 @@
-"""Command-line entry point for the IoT Sentinel home scanner (Phases 1 to 4)."""
+"""Command-line entry point for the IoT Sentinel home scanner (Phases 1 to 5)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,10 @@ from iot_sentinel_agent.config import load_config
 from iot_sentinel_agent.demo import generate_demo_scan
 from iot_sentinel_agent.oui import OuiLookup
 from iot_sentinel_agent.scanner import NetworkScanner, load_baseline_identities
+from iot_sentinel_agent.servicebus_publisher import (
+    ServiceBusPublishError,
+    publish_scan_to_servicebus,
+)
 from iot_sentinel_agent.subnet_guard import SubnetViolationError
 from iot_sentinel_agent.uploader import UploadError, upload_scan_report
 
@@ -25,8 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="iot-sentinel-agent",
         description=(
             "Read-only, subnet-locked home network discovery, fingerprinting and "
-            "risk scoring agent. Supports DEMO_MODE=true for synthetic scans "
-            "without touching any real network."
+            "risk scoring agent. Supports DEMO_MODE=true and uploads over HTTP "
+            "(local Docker Compose) or Azure Service Bus (Phase 5 cloud)."
         ),
     )
     parser.add_argument(
@@ -96,21 +100,35 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--upload",
         action="store_true",
-        help="Upload the completed scan report to PLATFORM_API_URL via POST /api/scans.",
+        help="Upload the completed scan report via HTTP or Azure Service Bus.",
+    )
+    parser.add_argument(
+        "--transport",
+        choices=("auto", "http", "servicebus"),
+        default="auto",
+        help=(
+            "Delivery transport for --upload: 'servicebus' uses Azure Service Bus, "
+            "'http' posts to /api/scans and 'auto' chooses Service Bus when "
+            "AZURE_SERVICEBUS_CONNECTION_STRING is configured."
+        ),
+    )
+    parser.add_argument(
+        "--servicebus-queue",
+        help="Azure Service Bus queue name (default: AZURE_SERVICEBUS_SCAN_QUEUE or 'scan-reports').",
     )
     parser.add_argument(
         "--wait-for-platform",
         type=int,
         default=0,
-        help="Wait up to N seconds for PLATFORM_API_URL/api/health before uploading.",
+        help="Wait up to N seconds for PLATFORM_API_URL/api/health before HTTP upload.",
     )
     parser.add_argument(
         "--api-url",
-        help="Platform base URL for --upload (overrides PLATFORM_API_URL).",
+        help="Platform base URL for HTTP --upload (overrides PLATFORM_API_URL).",
     )
     parser.add_argument(
         "--api-token",
-        help="Agent authentication token for --upload (overrides AGENT_API_TOKEN).",
+        help="Agent authentication token for HTTP --upload (overrides AGENT_API_TOKEN).",
     )
     parser.add_argument(
         "--output",
@@ -215,22 +233,47 @@ def main(argv: list[str] | None = None) -> int:
         args.output.write_text(payload + "\n", encoding="utf-8")
 
     if args.upload:
-        api_url = args.api_url or os.getenv("PLATFORM_API_URL", "http://localhost:8080")
-        api_token = args.api_token or os.getenv("AGENT_API_TOKEN", "")
-        if args.wait_for_platform > 0:
-            _wait_for_health(api_url, args.wait_for_platform)
-        for report in reports:
-            try:
-                result = upload_scan_report(report, api_url=api_url, agent_token=api_token)
-                print(
-                    f"Uploaded scan {result.external_scan_id} to {api_url} "
-                    f"(db_id={result.scan_db_id}, devices={result.devices_processed}, "
-                    f"alerts={result.alerts_created}, duplicate={result.duplicate}).",
-                    file=sys.stderr,
-                )
-            except UploadError as exc:
-                print(f"Upload error: {exc}", file=sys.stderr)
-                return 3
+        sb_conn = os.getenv("AZURE_SERVICEBUS_CONNECTION_STRING", "").strip()
+        use_servicebus = args.transport == "servicebus" or (
+            args.transport == "auto" and bool(sb_conn)
+        )
+
+        if use_servicebus:
+            queue_name = args.servicebus_queue or os.getenv(
+                "AZURE_SERVICEBUS_SCAN_QUEUE", "scan-reports"
+            )
+            for report in reports:
+                try:
+                    pub = publish_scan_to_servicebus(
+                        report,
+                        connection_string=sb_conn,
+                        queue_name=queue_name,
+                    )
+                    print(
+                        f"Published scan {pub.message_id} to Azure Service Bus queue "
+                        f"'{pub.queue_name}' (devices={pub.device_count}).",
+                        file=sys.stderr,
+                    )
+                except ServiceBusPublishError as exc:
+                    print(f"Service Bus publish error: {exc}", file=sys.stderr)
+                    return 3
+        else:
+            api_url = args.api_url or os.getenv("PLATFORM_API_URL", "http://localhost:8080")
+            api_token = args.api_token or os.getenv("AGENT_API_TOKEN", "")
+            if args.wait_for_platform > 0:
+                _wait_for_health(api_url, args.wait_for_platform)
+            for report in reports:
+                try:
+                    result = upload_scan_report(report, api_url=api_url, agent_token=api_token)
+                    print(
+                        f"Uploaded scan {result.external_scan_id} to {api_url} "
+                        f"(db_id={result.scan_db_id}, devices={result.devices_processed}, "
+                        f"alerts={result.alerts_created}, duplicate={result.duplicate}).",
+                        file=sys.stderr,
+                    )
+                except UploadError as exc:
+                    print(f"Upload error: {exc}", file=sys.stderr)
+                    return 3
 
     print(payload)
     return 0

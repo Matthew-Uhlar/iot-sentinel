@@ -4,6 +4,13 @@ export interface UserSession {
   role: 'ADMIN' | 'VIEWER' | string;
 }
 
+export interface AuthConfig {
+  authMode: 'local' | 'entra';
+  entraTenantId: string;
+  entraClientId: string;
+  entraApiScope: string;
+}
+
 export interface UntrustedText {
   value: string;
   source: string;

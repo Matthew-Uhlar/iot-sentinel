@@ -21,4 +21,11 @@ public final class AuthDtos {
             String username,
             String role
     ) {}
+
+    public record AuthConfigResponse(
+            String authMode,
+            String entraTenantId,
+            String entraClientId,
+            String entraApiScope
+    ) {}
 }

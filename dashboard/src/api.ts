@@ -1,5 +1,6 @@
 import type {
   AlertItem,
+  AuthConfig,
   DashboardSummary,
   DeviceDetail,
   DeviceSummary,
@@ -53,6 +54,16 @@ async function requestJson<T>(
     throw new Error(message);
   }
   return (await response.json()) as T;
+}
+
+export async function fetchAuthConfig(): Promise<AuthConfig> {
+  return requestJson<AuthConfig>('/api/auth/config', null);
+}
+
+export async function fetchCurrentUser(
+  token: string
+): Promise<{ username: string; role: string }> {
+  return requestJson<{ username: string; role: string }>('/api/auth/me', token);
 }
 
 export async function login(username: string, password: string): Promise<UserSession> {

@@ -1,0 +1,17 @@
+# Activated in Azure Container Apps with SPRING_PROFILES_ACTIVE=azure.
+# Secrets (POSTGRES_PASSWORD, AGENT_API_TOKEN) are injected by Azure Container Apps
+# via Key Vault secret references using User-Assigned Managed Identity (zero static
+# passwords in configuration).
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT:5432}/${POSTGRES_DB}?sslmode=require
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://login.microsoftonline.com/${ENTRA_TENANT_ID}/v2.0
+
+app:
+  servicebus:
+    enabled: true

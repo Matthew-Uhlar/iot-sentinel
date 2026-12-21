@@ -131,3 +131,31 @@ This living document records every major language, framework, security and archi
 ### D27: Narrow Gitleaks allowlist verified over full Git history
 - **Decision:** Run official Gitleaks (`zricethezav/gitleaks:latest`) across the full Git history locally via Docker (consuming zero GitHub Actions minutes) and add `.gitleaks.toml` allowlisting only the single synthetic JUnit HS256 test placeholder in `PlatformIntegrationTest.java`.
 - **Why:** Avoids a broad `tests/**` exemption so accidental real secrets pasted into test files are still blocked while keeping full-history secret scans clean before making the repository public.
+
+---
+
+## Phase 5: Azure Cloud Architecture, Service Bus, Key Vault and Entra ID
+
+### D28: Azure Bicep IaC instead of Terraform
+- **Decision:** Define the entire Azure deployment in declarative Bicep templates (`infra/bicep/main.bicep`, `params.demo.bicepparam` and `params.private.bicepparam`) with interactive confirmation scripts (`deploy-azure.ps1` and `deploy-azure.sh`).
+- **Why:** Bicep compiles directly to ARM with zero `.tfstate` state files, removing a common vector for accidental secret leaks while keeping both `demo` and `private` environments repeatable and versioned.
+
+### D29: Azure Service Bus over AMQP-over-WebSockets (port 443) with manual settlement
+- **Decision:** Publish scan reports from Python (`servicebus_publisher.py`) and consume them in Spring Boot (`ServiceBusScanConsumer` + `ScanMessageProcessor`) over `AMQP_WEB_SOCKETS` on outbound HTTPS port 443, using `disableAutoComplete()`, dead-lettering on malformed/out-of-subnet payloads and idempotent skip on duplicate `external_scan_id`.
+- **Why:** Outbound port 443 works reliably behind residential routers without opening inbound ports or relying on TCP 5671. Manual settlement guarantees messages are completed only after PostgreSQL commits cleanly and poison messages go straight to the dead-letter queue instead of looping infinitely.
+
+### D30: User-Assigned Managed Identity plus Key Vault secret references (zero passwords in config)
+- **Decision:** Grant a dedicated User-Assigned Managed Identity least-privilege Azure RBAC roles (`AcrPull`, `Key Vault Secrets User`, `Azure Service Bus Data Receiver` and `Azure Service Bus Data Sender`) and bind Container Apps environment variables directly to Key Vault `secretUri` references. Give the home agent a separate revocable `Send`-only SAS rule (`HomeAgentSendOnly`) scoped strictly to `scan-reports`.
+- **Why:** Eliminates static database passwords and admin connection strings from container configs while keeping the home agent least-privileged and individually revocable.
+
+### D31: Dual auth mode (`local` HS256 JWT vs Microsoft Entra ID OAuth2 + MSAL PKCE)
+- **Decision:** Support `AUTH_MODE=local` for local Docker Compose and `AUTH_MODE=entra` for Azure via `spring-boot-starter-oauth2-resource-server`, `EntraJwtAuthenticationConverter` (mapping Entra App Roles `Admin` and `Viewer` with least-privilege `ROLE_VIEWER` default) and `@azure/msal-browser` PKCE sign-in in the React dashboard discovered dynamically from `GET /api/auth/config`.
+- **Why:** Keeps local onboarding frictionless with zero cloud account required while enabling real enterprise Microsoft Entra ID + MFA authentication in Azure without maintaining two codebases.
+
+### D32: Scale-to-zero Container Apps and built-in \$10/month Azure Budget Alert
+- **Decision:** Configure Container Apps on the Consumption tier with `minReplicas: 0`, Service Bus on `Basic`, PostgreSQL Flexible Server on `Standard_B1ms` and provision a `Microsoft.Consumption/budgets` resource inside `main.bicep` alerting at 50%, 80% and 100% of \$10/month.
+- **Why:** Protects the \$100 Azure for Students credit by keeping idle compute at zero cost and alerting early if PostgreSQL is left running continuously.
+
+### D33: Separate `demo` and `private` environments with dynamic Nginx upstream
+- **Decision:** Deploy the public demo (`params.demo.bicepparam`, synthetic 25-device seeder job, external HTTPS ingress) completely isolated from the private real-network environment (`params.private.bicepparam`, Entra ID MFA, no demo seeder, never linked publicly), using an envsubst `PLATFORM_UPSTREAM` Nginx template so one dashboard Docker image serves both Docker Compose and Azure Container Apps.
+- **Why:** Enforces hard separation between public synthetic data and private home network telemetry while eliminating image drift between local and cloud deployments.
