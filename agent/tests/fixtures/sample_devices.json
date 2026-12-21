@@ -1,0 +1,193 @@
+{
+  "description": "Synthetic Phase 2 test devices covering every device category and risk rule. Contains no real home network data.",
+  "baseline_known_macs": [
+    "00:1A:2B:00:00:01",
+    "B8:27:EB:00:00:10",
+    "24:0A:C4:00:00:20",
+    "D4:9D:C0:00:00:30",
+    "E8:9C:25:00:00:40",
+    "00:17:C8:00:00:50",
+    "02:AA:BB:CC:DD:01"
+  ],
+  "cases": [
+    {
+      "name": "risky_front_door_camera",
+      "expected_type": "camera",
+      "min_confidence": 0.8,
+      "expected_risk_level": "critical",
+      "expected_rules": [
+        "telnet_open",
+        "unencrypted_admin_page",
+        "plaintext_iot_protocol",
+        "legacy_firmware_banner"
+      ],
+      "device": {
+        "ip": "192.168.1.42",
+        "mac": "00:1A:2B:00:00:01",
+        "hostnames": [
+          { "value": "front-door-cam.local", "source": "mdns", "untrusted": true }
+        ],
+        "mdns_services": [
+          { "value": "Front Door Cam (_rtsp._tcp.local)", "source": "mdns", "untrusted": true }
+        ],
+        "ssdp_info": [],
+        "discovery_sources": ["arp", "mdns"],
+        "open_ports": [
+          {
+            "port": 23,
+            "service_guess": "telnet",
+            "banner": { "value": "BusyBox v1.21.1 login:", "source": "tcp_banner", "untrusted": true }
+          },
+          {
+            "port": 80,
+            "service_guess": "http",
+            "banner": { "value": "Boa/0.94.14rc21", "source": "http_server_header", "untrusted": true },
+            "http_title": { "value": "IP Camera Admin Login", "source": "http_title", "untrusted": true }
+          },
+          {
+            "port": 554,
+            "service_guess": "rtsp"
+          }
+        ]
+      }
+    },
+    {
+      "name": "living_room_smart_tv_with_upnp",
+      "expected_type": "tv",
+      "min_confidence": 0.7,
+      "expected_risk_level": "medium",
+      "expected_rules": ["upnp_exposed"],
+      "device": {
+        "ip": "192.168.1.18",
+        "mac": "D4:9D:C0:00:00:30",
+        "hostnames": [
+          { "value": "LivingRoom-TV.local", "source": "mdns", "untrusted": true }
+        ],
+        "mdns_services": [
+          { "value": "LivingRoom TV (_airplay._tcp.local)", "source": "mdns", "untrusted": true }
+        ],
+        "ssdp_info": [
+          {
+            "value": "server=Linux/4.9 SmartTV/2.1; st=urn:dial-multiscreen-org:service:dial:1",
+            "source": "ssdp",
+            "untrusted": true
+          }
+        ],
+        "discovery_sources": ["arp", "mdns", "ssdp"],
+        "open_ports": []
+      }
+    },
+    {
+      "name": "office_network_printer",
+      "expected_type": "printer",
+      "min_confidence": 0.8,
+      "expected_risk_level": "low",
+      "expected_rules": [],
+      "device": {
+        "ip": "192.168.1.33",
+        "mac": "00:17:C8:00:00:50",
+        "hostnames": [
+          { "value": "Office-LaserJet.local", "source": "mdns", "untrusted": true }
+        ],
+        "mdns_services": [
+          { "value": "Office Printer (_ipp._tcp.local)", "source": "mdns", "untrusted": true }
+        ],
+        "ssdp_info": [],
+        "discovery_sources": ["arp", "mdns"],
+        "open_ports": [
+          {
+            "port": 443,
+            "service_guess": "https",
+            "http_title": { "value": "Printer Embedded Web Server", "source": "http_title", "untrusted": true }
+          }
+        ]
+      }
+    },
+    {
+      "name": "kitchen_smart_plug_mqtt",
+      "expected_type": "smart_plug",
+      "min_confidence": 0.8,
+      "expected_risk_level": "medium",
+      "expected_rules": ["plaintext_iot_protocol"],
+      "device": {
+        "ip": "192.168.1.55",
+        "mac": "24:0A:C4:00:00:20",
+        "hostnames": [
+          { "value": "kitchen-plug-01.lan", "source": "reverse_dns", "untrusted": true }
+        ],
+        "mdns_services": [
+          { "value": "kitchen-plug (_esphomelib._tcp.local)", "source": "mdns", "untrusted": true }
+        ],
+        "ssdp_info": [],
+        "discovery_sources": ["arp", "mdns"],
+        "open_ports": [
+          { "port": 1883, "service_guess": "mqtt" }
+        ]
+      }
+    },
+    {
+      "name": "home_gateway_router_with_https_and_version_banner",
+      "expected_type": "router",
+      "min_confidence": 0.9,
+      "expected_risk_level": "low",
+      "expected_rules": ["versioned_software_banner"],
+      "device": {
+        "ip": "192.168.1.1",
+        "mac": "02:AA:BB:CC:DD:01",
+        "hostnames": [
+          { "value": "router-gateway.lan", "source": "reverse_dns", "untrusted": true }
+        ],
+        "mdns_services": [],
+        "ssdp_info": [],
+        "discovery_sources": ["arp"],
+        "open_ports": [
+          {
+            "port": 80,
+            "service_guess": "http",
+            "banner": { "value": "lighttpd/1.4.59", "source": "http_server_header", "untrusted": true }
+          },
+          {
+            "port": 443,
+            "service_guess": "https",
+            "banner": { "value": "lighttpd/1.4.59", "source": "http_server_header", "untrusted": true }
+          }
+        ]
+      }
+    },
+    {
+      "name": "clean_windows_desktop",
+      "expected_type": "desktop",
+      "min_confidence": 0.8,
+      "expected_risk_level": "low",
+      "expected_rules": [],
+      "device": {
+        "ip": "192.168.1.100",
+        "mac": "E8:9C:25:00:00:40",
+        "hostnames": [
+          { "value": "Study-PC.lan", "source": "reverse_dns", "untrusted": true }
+        ],
+        "mdns_services": [],
+        "ssdp_info": [],
+        "discovery_sources": ["arp"],
+        "open_ports": []
+      }
+    },
+    {
+      "name": "newly_appeared_unknown_randomized_mac_device",
+      "expected_type": "unknown",
+      "min_confidence": 0.0,
+      "expected_risk_level": "medium",
+      "expected_rules": ["unknown_device", "newly_appeared_device"],
+      "expected_new_device": true,
+      "device": {
+        "ip": "192.168.1.222",
+        "mac": "C6:11:22:33:44:55",
+        "hostnames": [],
+        "mdns_services": [],
+        "ssdp_info": [],
+        "discovery_sources": ["arp"],
+        "open_ports": []
+      }
+    }
+  ]
+}

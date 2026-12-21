@@ -1,6 +1,6 @@
 # IoT Sentinel
 
-*Working name. Status: Phase 0 complete and Phase 1 implemented with offline unit tests passing (awaiting first live home scan on Windows PC).*
+*Working name. Status: Phases 0, 1 and 2 complete (Phase 1 verified on a live Windows home network; Phase 2 verified with 54 offline unit tests). Phase 3 (Java / Spring Boot platform and React dashboard) is next.*
 
 IoT Sentinel is an agentless home network visibility and segmentation tool. A lightweight local agent discovers and fingerprints every device on your home network, a Java and Spring Boot platform scores device risk, an AI agent investigates vulnerabilities using read-only tools and guardrails and risky IoT devices are isolated only after explicit human approval.
 
@@ -11,9 +11,9 @@ This project is being built in phases so each milestone ends with working, testa
 | Phase | Goal | Status |
 | --- | --- | --- |
 | Phase 0 | Repository setup, folder layout, safety rules and secret scanning | Complete |
-| Phase 1 | Python home scanner with subnet lock, ARP/mDNS/SSDP discovery and gentle port scanning | Implemented (offline tests passing) |
-| Phase 2 | MAC OUI vendor lookup, device fingerprinting and rule-based risk scoring | Next |
-| Phase 3 | Spring Boot API, PostgreSQL schema, React dashboard and Docker Compose | Planned |
+| Phase 1 | Python home scanner with subnet lock, ARP/mDNS/SSDP discovery and gentle port scanning | Complete (verified live on Windows PC) |
+| Phase 2 | MAC OUI vendor lookup, device fingerprinting and rule-based risk scoring | Complete (54 offline tests passing) |
+| Phase 3 | Spring Boot API, PostgreSQL schema, React dashboard and Docker Compose | Next |
 | Phase 4 | Demo mode with simulated network and planted security issues | Planned |
 | Phase 5 | Azure deployment (Container Apps, Service Bus, PostgreSQL, Key Vault and Entra ID) | Planned |
 | Phase 6 | Guardrailed AI investigation agent with NVD CVE lookup and evaluation suite | Planned |
@@ -38,7 +38,7 @@ IoT Sentinel is split into two halves:
 - **Home agent (`agent/`):** Runs locally on a Windows PC (or Linux/Raspberry Pi) inside the home network because a cloud service cannot see private LAN traffic. It makes outbound-only connections so no router ports ever need to be opened.
 - **Cloud platform (`platform/`, `dashboard/`, `infra/`):** Stores scan history in PostgreSQL, evaluates deterministic risk rules, runs a read-only AI investigation agent behind strict guardrails, serves the React dashboard and queues approved isolation commands back to the home agent through Azure Service Bus.
 
-See [docs/architecture.md](docs/architecture.md) for the planned data flow, tech stack and table layout. See [docs/environment-notes.md](docs/environment-notes.md) for Windows PC agent notes and router isolation constraints.
+See [docs/architecture.md](docs/architecture.md) for the planned data flow, tech stack and table layout. See [docs/environment-notes.md](docs/environment-notes.md) for Windows PC agent notes and router isolation constraints. See [docs/decisions.md](docs/decisions.md) for the phase-by-phase engineering decision log.
 
 ## Repository layout
 

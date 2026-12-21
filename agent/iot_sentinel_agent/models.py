@@ -10,13 +10,30 @@ from __future__ import annotations
 
 import re
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MAX_UNTRUSTED_TEXT_LENGTH = 512
 _MAC_PATTERN = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
+
+DeviceType = Literal[
+    "camera",
+    "tv",
+    "printer",
+    "phone",
+    "laptop",
+    "desktop",
+    "smart_plug",
+    "router",
+    "smart_speaker",
+    "iot_hub",
+    "unknown",
+]
+
+FindingSeverity = Literal["low", "medium", "high"]
+RiskLevel = Literal["low", "medium", "high", "critical"]
 
 
 def sanitize_untrusted_text(raw: str, max_length: int = MAX_UNTRUSTED_TEXT_LENGTH) -> str:
@@ -71,11 +88,43 @@ class PortObservation(BaseModel):
     http_title: UntrustedText | None = None
 
 
+class RiskFinding(BaseModel):
+    """Deterministic security finding produced by a rule in Phase 2."""
+
+    rule_id: str = Field(..., min_length=1, max_length=64)
+    severity: FindingSeverity
+    points: int = Field(..., ge=0, le=100)
+    title: str = Field(..., min_length=1, max_length=160)
+    detail: str = Field(..., min_length=1, max_length=512)
+    evidence: dict[str, Any] = Field(default_factory=dict)
+    recommendation: str = Field(..., min_length=1, max_length=512)
+    created_by: Literal["rule", "agent"] = "rule"
+
+
+class ScanAlert(BaseModel):
+    """Top-level alert emitted when a new device or high-risk condition is detected."""
+
+    device_ip: str
+    device_mac: str | None = None
+    kind: Literal["new_device", "high_risk"]
+    message: str = Field(..., min_length=1, max_length=256)
+
+
 class DeviceRecord(BaseModel):
-    """Merged discovery and port-scan observations for one device on the LAN."""
+    """Merged discovery, fingerprinting and risk observations for one LAN device."""
 
     ip: str
     mac: str | None = None
+    vendor: str | None = None
+    mac_randomized: bool = False
+    device_type: DeviceType = "unknown"
+    type_confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    fingerprint_reasons: list[str] = Field(default_factory=list)
+    software_hints: list[UntrustedText] = Field(default_factory=list)
+    risk_score: int = Field(default=0, ge=0, le=100)
+    risk_level: RiskLevel = "low"
+    is_new_device: bool = False
+    findings: list[RiskFinding] = Field(default_factory=list)
     hostnames: list[UntrustedText] = Field(default_factory=list)
     mdns_services: list[UntrustedText] = Field(default_factory=list)
     ssdp_info: list[UntrustedText] = Field(default_factory=list)
@@ -100,6 +149,7 @@ class ScanReport(BaseModel):
     finished_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     device_count: int = Field(default=0, ge=0)
     warnings: list[str] = Field(default_factory=list)
+    alerts: list[ScanAlert] = Field(default_factory=list)
     devices: list[DeviceRecord] = Field(default_factory=list)
 
     @model_validator(mode="after")
