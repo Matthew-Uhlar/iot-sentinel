@@ -15,9 +15,9 @@ This living document records every major language, framework, security and archi
 - **Decision:** Keep the repository private until Phase 4 (demo mode) is finished, block `.env`, `scans/`, `logs/` and `*.tfstate` in `.gitignore` and configure `.github/workflows/secret-scan.yml` to run only via `workflow_dispatch`.
 - **Why:** Prevents accidental exposure of real home network data during early development while respecting GitHub Actions credit limits by running tests and secret checks locally instead of on every push.
 
-### D03: Pluggable enforcement design for Spectrum WiFi 7 router
+### D03: Pluggable enforcement design for an ISP-managed home router
 - **Decision:** Plan Phase 7 isolation behind an enforcement interface supporting `simulated` (demo mode), `pihole` (DNS blocking) and `alert_only` (audit trail plus manual pause checklist).
-- **Why:** Spectrum WiFi 7 routers (`SBE1V1R`) are managed through the My Spectrum app and do not expose a local LAN API. Decoupling enforcement behind an interface keeps the approval workflow honest today and allows adding OpenWrt, UniFi or pfSense adapters later without changing the platform API or queue contract.
+- **Why:** The target home router is ISP-managed through a mobile app and does not expose a local LAN API. Decoupling enforcement behind an interface keeps the approval workflow honest today and allows adding OpenWrt, UniFi or pfSense adapters later without changing the platform API or queue contract.
 
 ---
 
@@ -217,8 +217,8 @@ This living document records every major language, framework, security and archi
 - **Why:** Lets anyone test the full Approve, Isolate and One-Click Undo workflow live on the public Azure Demo dashboard with zero real LAN impact while exercising the real asynchronous Azure Service Bus command pipeline for private home deployments.
 
 ### D46: Pluggable Python `DeviceEnforcer` interface (`simulated`, `pihole` and `alert_only`) + Listen-only SAS rule
-- **Decision:** Build an abstract `DeviceEnforcer` base class in `agent/iot_sentinel_agent/enforcers/` that enforces `SubnetGuard.assert_ip_allowed()` before every `apply` and `undo` call, with three adapters: `SimulatedEnforcer`, `PiholeEnforcer` (Pi-hole v6 REST API group isolation) and `AlertOnlyEnforcer` (tailored manual pause/unpause checklist for Spectrum WiFi 7 routers that expose no local LAN API). Pair it with a least-privilege `HomeAgentListenOnly` SAS policy on the Service Bus `commands` queue and dead-lettering for invalid or out-of-subnet commands.
-- **Why:** Works cleanly on Matthew's real Spectrum WiFi 7 home router today without faking router APIs, offers drop-in automated DNS blocking if a Raspberry Pi + Pi-hole is added later and upholds least privilege on every cloud queue credential.
+- **Decision:** Build an abstract `DeviceEnforcer` base class in `agent/iot_sentinel_agent/enforcers/` that enforces `SubnetGuard.assert_ip_allowed()` before every `apply` and `undo` call, with three adapters: `SimulatedEnforcer`, `PiholeEnforcer` (Pi-hole v6 REST API group isolation) and `AlertOnlyEnforcer` (manual pause and unpause checklist for ISP-managed routers that expose no local LAN API). Pair it with a least-privilege `HomeAgentListenOnly` SAS policy on the Service Bus `commands` queue and dead-lettering for invalid or out-of-subnet commands.
+- **Why:** Works cleanly on a real ISP-managed home router today without faking router APIs, offers drop-in automated DNS blocking if a Raspberry Pi + Pi-hole is added later and upholds least privilege on every cloud queue credential.
 
 ---
 

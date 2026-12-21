@@ -41,7 +41,7 @@ The home agent runs locally inside your home LAN, discovers connected devices us
 
 1. Pull the latest changes and update dependencies inside `agent\`:
    ```powershell
-   cd C:\Users\Matt\iot-sentinel
+   cd C:\path\to\iot-sentinel
    git pull
    cd agent
    .\.venv\Scripts\python.exe -m pip install -e ".[dev]"

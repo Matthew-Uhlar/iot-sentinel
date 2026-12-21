@@ -98,7 +98,7 @@ _HOSTNAME_RULES: tuple[tuple[re.Pattern[str], DeviceType, float, str], ...] = (
     (re.compile(r"(macbook|thinkpad|laptop|xps|surface|chromebook|elitebook)", re.I), "laptop", 0.60, "laptop keyword in hostname"),
     (re.compile(r"([-_]pc\b|\bdesktop\b|workstation|imac|gaming[-_]?pc)", re.I), "desktop", 0.55, "desktop/PC keyword in hostname"),
     (re.compile(r"(plug|outlet|switch|bulb|kasa|shelly|tasmota|esp[-_])", re.I), "smart_plug", 0.55, "smart-plug keyword in hostname"),
-    (re.compile(r"(router|gateway|sbe1v1r|sax\d|unifi|orbi|eero|openwrt|pfsense|asuswrt)", re.I), "router", 0.65, "router model/keyword in hostname"),
+    (re.compile(r"(router|gateway|sax\d|unifi|orbi|eero|openwrt|pfsense|asuswrt)", re.I), "router", 0.65, "router model/keyword in hostname"),
     (re.compile(r"(sonos|homepod|echo|alexa|nest[-_]?mini|speaker)", re.I), "smart_speaker", 0.55, "smart speaker keyword in hostname"),
     (re.compile(r"(hue[-_]?bridge|homeassistant|hass|hub|zigbee|raspberrypi)", re.I), "iot_hub", 0.55, "IoT hub keyword in hostname"),
 )
@@ -133,7 +133,7 @@ _SSDP_RULES: tuple[tuple[str, DeviceType, float], ...] = (
 
 _HTTP_TITLE_RULES: tuple[tuple[re.Pattern[str], DeviceType, float], ...] = (
     (re.compile(r"(ip\s*camera|webcam|netcam|nvr|dvr|hikvision|reolink|amcrest)", re.I), "camera", 0.65),
-    (re.compile(r"(router|gateway|openwrt|dd-wrt|pfsense|unifi|spectrum|netgear|asuswrt)", re.I), "router", 0.65),
+    (re.compile(r"(router|gateway|openwrt|dd-wrt|pfsense|unifi|netgear|asuswrt)", re.I), "router", 0.65),
     (re.compile(r"(printer|laserjet|deskjet|epson|brother|embedded web server)", re.I), "printer", 0.60),
     (re.compile(r"(tasmota|shelly|smart\s*plug|esp\s*home)", re.I), "smart_plug", 0.60),
     (re.compile(r"(home\s*assistant|philips\s*hue|zigbee2mqtt)", re.I), "iot_hub", 0.60),

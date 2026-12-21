@@ -23,7 +23,7 @@ def create_enforcer(
     if normalized == "simulated":
         return SimulatedEnforcer(subnet_guard, state_file=state_file)
     if normalized == "alert_only":
-        router_label = os.getenv("ROUTER_LABEL", "My Spectrum App (Spectrum WiFi 7)")
+        router_label = os.getenv("ROUTER_LABEL", "your router's mobile app")
         return AlertOnlyEnforcer(subnet_guard, router_label=router_label)
     if normalized == "pihole":
         return PiholeEnforcer(

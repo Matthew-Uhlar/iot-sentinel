@@ -61,7 +61,7 @@ def test_enforcer_blocks_out_of_subnet_target_before_execution() -> None:
         enforcer.execute(_sample_command("apply", ip="8.8.8.8"))
 
 
-def test_alert_only_enforcer_generates_spectrum_manual_steps_for_apply_and_undo() -> None:
+def test_alert_only_enforcer_generates_manual_steps_for_apply_and_undo() -> None:
     guard = SubnetGuard("192.168.1.0/24")
     enforcer = AlertOnlyEnforcer(guard)
 

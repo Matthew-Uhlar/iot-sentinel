@@ -58,7 +58,7 @@ def test_phone_with_randomized_mac_still_classified_from_hostname() -> None:
             "ip": "192.168.1.77",
             "mac": "02:DE:AD:BE:EF:01",
             "hostnames": [
-                {"value": "Matts-iPhone.local", "source": "mdns", "untrusted": True}
+                {"value": "Guest-iPhone.local", "source": "mdns", "untrusted": True}
             ],
         }
     )

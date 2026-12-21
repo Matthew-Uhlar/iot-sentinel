@@ -26,7 +26,7 @@ class EntraJwtAuthenticationConverterTest {
                 Map.of("alg", "RS256"),
                 Map.of(
                         "sub", "oid-123",
-                        "preferred_username", "matt@example.com",
+                        "preferred_username", "user@example.com",
                         "roles", List.of("Admin")
                 )
         );
@@ -36,7 +36,7 @@ class EntraJwtAuthenticationConverterTest {
                 .map(GrantedAuthority::getAuthority)
                 .collect(Collectors.toSet());
 
-        assertEquals("matt@example.com", auth.getName());
+        assertEquals("user@example.com", auth.getName());
         assertEquals(Set.of("ROLE_ADMIN"), roles);
     }
 
