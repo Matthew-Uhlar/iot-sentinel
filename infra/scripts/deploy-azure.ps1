@@ -3,7 +3,7 @@
 Deploys IoT Sentinel (demo or private) to Azure using Bicep with interactive cost confirmation.
 
 .EXAMPLE
-.\infra\scripts\deploy-azure.ps1 -Environment demo -Location eastus2 -BudgetEmail you@example.com
+powershell -ExecutionPolicy Bypass -File .\infra\scripts\deploy-azure.ps1 -Environment demo -Location eastus2 -BudgetEmail you@example.com
 #>
 param(
     [Parameter(Mandatory = $true)]
@@ -54,16 +54,21 @@ $agentToken = [Convert]::ToHexString($bytes).ToLower()
 $rng.GetBytes($bytes)
 $jwtSecret = [Convert]::ToHexString($bytes).ToLower()
 
+$authMode = if ($Environment -eq "private" -and $EntraTenantId -ne "") { "entra" } else { "local" }
+
 az group create --name $ResourceGroup --location $Location --output none
 
-$paramFile = Join-Path $PSScriptRoot "..\bicep\params.$Environment.bicepparam"
+$templateFile = Join-Path $PSScriptRoot "..\bicep\main.bicep"
 $budgetStart = (Get-Date -Day 1).ToString("yyyy-MM-01")
 
-Write-Host "Deploying Bicep template ($Environment)..." -ForegroundColor Cyan
+Write-Host "Step 1/3: Provisioning core Azure infrastructure (bootstrap pass)..." -ForegroundColor Cyan
 $deployJson = az deployment group create `
     --resource-group $ResourceGroup `
-    --parameters $paramFile `
-    --parameters allowedSubnet=$AllowedSubnet `
+    --template-file $templateFile `
+    --parameters environmentName=$Environment `
+                 allowedSubnet=$AllowedSubnet `
+                 authMode=$authMode `
+                 bootstrapPlaceholders=true `
                  postgresAdminPassword=$pgPasswordPlain `
                  agentApiToken=$agentToken `
                  jwtSecret=$jwtSecret `
@@ -79,7 +84,7 @@ $outputs = ($deployJson | ConvertFrom-Json).properties.outputs
 $acrServer = $outputs.acrLoginServer.value
 $acrName = $acrServer.Split(".")[0]
 
-Write-Host "Building and pushing container images in Azure Container Registry ($acrName)..." -ForegroundColor Cyan
+Write-Host "Step 2/3: Building and pushing container images in ACR ($acrName)..." -ForegroundColor Cyan
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 az acr build --registry $acrName --image "iot-sentinel-platform:latest" (Join-Path $repoRoot "platform")
 az acr build --registry $acrName --image "iot-sentinel-dashboard:latest" (Join-Path $repoRoot "dashboard")
@@ -87,12 +92,38 @@ if ($Environment -eq "demo") {
     az acr build --registry $acrName --image "iot-sentinel-agent:latest" (Join-Path $repoRoot "agent")
 }
 
+Write-Host "Step 3/3: Switching Container Apps from bootstrap placeholder to IoT Sentinel images..." -ForegroundColor Cyan
+$finalJson = az deployment group create `
+    --resource-group $ResourceGroup `
+    --template-file $templateFile `
+    --parameters environmentName=$Environment `
+                 allowedSubnet=$AllowedSubnet `
+                 authMode=$authMode `
+                 bootstrapPlaceholders=false `
+                 postgresAdminPassword=$pgPasswordPlain `
+                 agentApiToken=$agentToken `
+                 jwtSecret=$jwtSecret `
+                 budgetAlertEmail=$BudgetEmail `
+                 monthlyBudgetUsd=$MonthlyBudgetUsd `
+                 budgetStartDate=$budgetStart `
+                 entraTenantId=$EntraTenantId `
+                 entraClientId=$EntraClientId `
+                 entraApiScope=$EntraApiScope `
+    --output json
+
+$finalOutputs = ($finalJson | ConvertFrom-Json).properties.outputs
+
+if ($Environment -eq "demo") {
+    Write-Host "Triggering one-shot demo seeder job to populate 25 synthetic devices via Service Bus..." -ForegroundColor Cyan
+    az containerapp job start --name "job-iotsentinel-demo-seeder" --resource-group $ResourceGroup --output none
+}
+
 Write-Host ""
 Write-Host "Deployment finished!" -ForegroundColor Green
-Write-Host "  Dashboard URL:       $($outputs.dashboardUrl.value)"
-Write-Host "  Service Bus:         $($outputs.serviceBusNamespace.value)"
-Write-Host "  Key Vault:           $($outputs.keyVaultUri.value)"
-Write-Host "  PostgreSQL server:   $($outputs.postgresServerFqdn.value)"
+Write-Host "  Dashboard URL:       $($finalOutputs.dashboardUrl.value)"
+Write-Host "  Service Bus:         $($finalOutputs.serviceBusNamespace.value)"
+Write-Host "  Key Vault:           $($finalOutputs.keyVaultUri.value)"
+Write-Host "  PostgreSQL server:   $($finalOutputs.postgresServerFqdn.value)"
 Write-Host ""
 Write-Host "Cost tip: stop PostgreSQL when not actively demoing:" -ForegroundColor Yellow
-Write-Host "  az postgres flexible-server stop --resource-group $ResourceGroup --name $($outputs.postgresServerFqdn.value.Split('.')[0])"
+Write-Host "  az postgres flexible-server stop --resource-group $ResourceGroup --name $($finalOutputs.postgresServerFqdn.value.Split('.')[0])"

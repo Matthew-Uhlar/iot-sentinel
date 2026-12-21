@@ -45,6 +45,9 @@ param jwtSecret string
 @description('Container image tag to deploy from ACR.')
 param imageTag string = 'latest'
 
+@description('Use Microsoft quickstart image during initial bootstrap before ACR images are built.')
+param bootstrapPlaceholders bool = false
+
 @description('Optional email for Azure monthly budget alerts.')
 param budgetAlertEmail string = ''
 
@@ -62,6 +65,10 @@ var sbNamespaceName = 'sb-${namePrefix}-${substring(suffix, 0, 6)}'
 var pgServerName = 'pg-${namePrefix}-${substring(suffix, 0, 6)}'
 var pgDbName = environmentName == 'demo' ? 'iot_sentinel_demo' : 'iot_sentinel_private'
 var isDemo = environmentName == 'demo'
+var placeholderImage = 'mcr.microsoft.com/k8se/quickstart:latest'
+var platformImage = bootstrapPlaceholders ? placeholderImage : '${acr.properties.loginServer}/iot-sentinel-platform:${imageTag}'
+var dashboardImage = bootstrapPlaceholders ? placeholderImage : '${acr.properties.loginServer}/iot-sentinel-dashboard:${imageTag}'
+var agentImage = bootstrapPlaceholders ? placeholderImage : '${acr.properties.loginServer}/iot-sentinel-agent:${imageTag}'
 
 // Built-in Azure RBAC role definition IDs
 var roleAcrPull = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
@@ -319,7 +326,7 @@ resource platformApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'platform'
-          image: '${acr.properties.loginServer}/iot-sentinel-platform:${imageTag}'
+          image: platformImage
           resources: {
             cpu: json('0.5')
             memory: '1Gi'
@@ -386,7 +393,7 @@ resource dashboardApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'dashboard'
-          image: '${acr.properties.loginServer}/iot-sentinel-dashboard:${imageTag}'
+          image: dashboardImage
           resources: {
             cpu: json('0.25')
             memory: '0.5Gi'
@@ -440,7 +447,7 @@ resource demoAgentJob 'Microsoft.App/jobs@2024-03-01' = if (isDemo) {
       containers: [
         {
           name: 'demo-agent'
-          image: '${acr.properties.loginServer}/iot-sentinel-agent:${imageTag}'
+          image: agentImage
           resources: {
             cpu: json('0.25')
             memory: '0.5Gi'
