@@ -97,8 +97,13 @@ if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingEnvJson)
 $templateFile = Join-Path $PSScriptRoot "..\bicep\main.bicep"
 $budgetStart = (Get-Date -Day 1).ToString("yyyy-MM-01")
 
+$runStamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss")
+$step1Name = "iot-sentinel-$Environment-s1-$runStamp"
+$step3Name = "iot-sentinel-$Environment-s3-$runStamp"
+
 Write-Host "Step 1/3: Provisioning core Azure infrastructure (bootstrap pass)..." -ForegroundColor Cyan
 $deployJson = az deployment group create `
+    --name $step1Name `
     --resource-group $ResourceGroup `
     --template-file $templateFile `
     --only-show-errors `
@@ -134,6 +139,7 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to build iot-sentinel-dashboard image i
 
 Write-Host "Step 3/3: Switching Container Apps from bootstrap placeholder to IoT Sentinel images..." -ForegroundColor Cyan
 $finalJson = az deployment group create `
+    --name $step3Name `
     --resource-group $ResourceGroup `
     --template-file $templateFile `
     --only-show-errors `

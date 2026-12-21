@@ -58,8 +58,13 @@ if EXISTING_PROFILES="$(az resource show --ids "$ENV_ID" --api-version 2024-03-0
   fi
 fi
 
+RUN_STAMP="$(date -u +%Y%m%d%H%M%S)"
+STEP1_NAME="iot-sentinel-${ENVIRONMENT}-s1-${RUN_STAMP}"
+STEP3_NAME="iot-sentinel-${ENVIRONMENT}-s3-${RUN_STAMP}"
+
 echo "Step 1/3: Provisioning core Azure infrastructure (bootstrap pass)..."
 az deployment group create \
+  --name "$STEP1_NAME" \
   --resource-group "$RESOURCE_GROUP" \
   --template-file "$TEMPLATE_FILE" \
   --only-show-errors \
@@ -80,7 +85,7 @@ az deployment group create \
                entraApiScope="${ENTRA_API_SCOPE:-}" \
   --output none
 
-ACR_SERVER="$(az deployment group show -g "$RESOURCE_GROUP" -n main --only-show-errors --query properties.outputs.acrLoginServer.value -o tsv)"
+ACR_SERVER="$(az deployment group show -g "$RESOURCE_GROUP" -n "$STEP1_NAME" --only-show-errors --query properties.outputs.acrLoginServer.value -o tsv)"
 ACR_NAME="${ACR_SERVER%%.*}"
 
 echo "Step 2/3: Building and pushing container images in ACR ($ACR_NAME)..."
@@ -89,6 +94,7 @@ az acr build --registry "$ACR_NAME" --image iot-sentinel-dashboard:latest "$REPO
 
 echo "Step 3/3: Switching Container Apps to IoT Sentinel images..."
 az deployment group create \
+  --name "$STEP3_NAME" \
   --resource-group "$RESOURCE_GROUP" \
   --template-file "$TEMPLATE_FILE" \
   --only-show-errors \
@@ -112,7 +118,7 @@ az deployment group create \
 if [[ "$ENVIRONMENT" == "demo" && -x "$REPO_ROOT/agent/.venv/bin/iot-sentinel-agent" ]]; then
   echo "Waiting 15 seconds for platform startup, then seeding 25 demo devices via Azure Service Bus..."
   sleep 15
-  SB_NAME="$(az deployment group show -g "$RESOURCE_GROUP" -n main --only-show-errors --query properties.outputs.serviceBusNamespaceName.value -o tsv)"
+  SB_NAME="$(az deployment group show -g "$RESOURCE_GROUP" -n "$STEP3_NAME" --only-show-errors --query properties.outputs.serviceBusNamespaceName.value -o tsv)"
   SB_CONN="$(az servicebus queue authorization-rule keys list -g "$RESOURCE_GROUP" --namespace-name "$SB_NAME" --queue-name scan-reports --name HomeAgentSendOnly --only-show-errors --query primaryConnectionString -o tsv)"
   AZURE_SERVICEBUS_CONNECTION_STRING="$SB_CONN" "$REPO_ROOT/agent/.venv/bin/iot-sentinel-agent" \
     --demo --demo-two-step --subnet 192.168.1.0/24 --upload --transport servicebus --compact >/dev/null
