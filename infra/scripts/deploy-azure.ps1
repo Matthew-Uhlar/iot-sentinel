@@ -13,7 +13,8 @@ param(
     [string]$Location = "westus3",
     [string]$ResourceGroup = "rg-iot-sentinel-$Environment",
     [string]$AllowedSubnet = "192.168.1.0/24",
-    [string]$PostgresSkuName = "",
+    [switch]$UseManagedPostgres,
+    [string]$PostgresSkuName = "Standard_B1ms",
     [string]$PostgresSkuTier = "Burstable",
     [string]$BudgetEmail = "",
     [int]$MonthlyBudgetUsd = 10,
@@ -31,39 +32,19 @@ $account = az account show --only-show-errors --output json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw "Please run 'az login' first." }
 Write-Host "Active subscription: $($account.name) ($($account.id))" -ForegroundColor Green
 
-# Auto-select the smallest available Burstable PostgreSQL 16 SKU in the target region
-if ([string]::IsNullOrWhiteSpace($PostgresSkuName)) {
-    Write-Host "Checking available PostgreSQL Flexible Server SKUs in '$Location'..." -ForegroundColor Cyan
-    $availableSkus = @(az postgres flexible-server list-skus --location $Location --only-show-errors `
-        --query "[0].supportedFlexibleServerEditions[?name=='Burstable'].supportedServerSkus[].name" `
-        -o tsv)
-    $preferred = @("Standard_B1ms", "Standard_B2s", "Standard_B2ms", "Standard_B1s")
-    foreach ($candidate in $preferred) {
-        if ($availableSkus -contains $candidate) {
-            $PostgresSkuName = $candidate
-            break
-        }
-    }
-    if ([string]::IsNullOrWhiteSpace($PostgresSkuName)) {
-        $gpSkus = @(az postgres flexible-server list-skus --location $Location --only-show-errors `
-            --query "[0].supportedFlexibleServerEditions[?name=='GeneralPurpose'].supportedServerSkus[].name" `
-            -o tsv)
-        if ($gpSkus.Count -gt 0) {
-            $PostgresSkuName = $gpSkus[0]
-            $PostgresSkuTier = "GeneralPurpose"
-        } else {
-            $PostgresSkuName = "Standard_B1ms"
-        }
-    }
-    Write-Host "Selected PostgreSQL SKU: $PostgresSkuName ($PostgresSkuTier)" -ForegroundColor Green
+$useManagedStr = if ($UseManagedPostgres) { "true" } else { "false" }
+$dbDescription = if ($UseManagedPostgres) {
+    "Azure Database for PostgreSQL Flexible Server ($PostgresSkuName / $PostgresSkuTier)"
+} else {
+    "PostgreSQL 16 private in-pod sidecar inside platform Container App (student-credit friendly)"
 }
 
 Write-Host ""
 Write-Host "This will provision Azure resources in resource group '$ResourceGroup' ($Location):" -ForegroundColor Yellow
 Write-Host "  - Azure Container Registry (Basic)"
-Write-Host "  - Azure Container Apps Environment (scale-to-zero Consumption)"
+Write-Host "  - Azure Container Apps Environment (Consumption)"
 Write-Host "  - Azure Service Bus Basic (scan-reports and commands queues)"
-Write-Host "  - Azure Database for PostgreSQL Flexible Server ($PostgresSkuName / $PostgresSkuTier)"
+Write-Host "  - Database: $dbDescription"
 Write-Host "  - Azure Key Vault + User-Assigned Managed Identity"
 Write-Host "  - Monthly Azure Budget alert at `$$MonthlyBudgetUsd USD"
 Write-Host ""
@@ -88,7 +69,7 @@ $jwtSecret = [BitConverter]::ToString($bytes).Replace("-", "").ToLower()
 
 $authMode = if ($Environment -eq "private" -and $EntraTenantId -ne "") { "entra" } else { "local" }
 
-az group create --name $ResourceGroup --location $Location --output none
+az group create --name $ResourceGroup --location $Location --only-show-errors --output none
 if ($LASTEXITCODE -ne 0) { throw "Failed to create resource group '$ResourceGroup'." }
 
 $templateFile = Join-Path $PSScriptRoot "..\bicep\main.bicep"
@@ -98,9 +79,11 @@ Write-Host "Step 1/3: Provisioning core Azure infrastructure (bootstrap pass)...
 $deployJson = az deployment group create `
     --resource-group $ResourceGroup `
     --template-file $templateFile `
+    --only-show-errors `
     --parameters environmentName=$Environment `
                  allowedSubnet=$AllowedSubnet `
                  authMode=$authMode `
+                 useManagedPostgres=$useManagedStr `
                  postgresSkuName=$PostgresSkuName `
                  postgresSkuTier=$PostgresSkuTier `
                  bootstrapPlaceholders=true `
@@ -131,9 +114,11 @@ Write-Host "Step 3/3: Switching Container Apps from bootstrap placeholder to IoT
 $finalJson = az deployment group create `
     --resource-group $ResourceGroup `
     --template-file $templateFile `
+    --only-show-errors `
     --parameters environmentName=$Environment `
                  allowedSubnet=$AllowedSubnet `
                  authMode=$authMode `
+                 useManagedPostgres=$useManagedStr `
                  postgresSkuName=$PostgresSkuName `
                  postgresSkuTier=$PostgresSkuTier `
                  bootstrapPlaceholders=false `
@@ -155,28 +140,29 @@ $sbName = $finalOutputs.serviceBusNamespaceName.value
 if ($Environment -eq "demo") {
     $agentExe = Join-Path $repoRoot "agent\.venv\Scripts\iot-sentinel-agent.exe"
     if (Test-Path $agentExe) {
-        Write-Host "Seeding 25 synthetic demo devices via Azure Service Bus ($sbName)..." -ForegroundColor Cyan
+        Write-Host "Waiting 15 seconds for platform container to finish Flyway startup, then seeding 25 demo devices via Azure Service Bus..." -ForegroundColor Cyan
+        Start-Sleep -Seconds 15
         $sbConn = az servicebus queue authorization-rule keys list `
             --resource-group $ResourceGroup `
             --namespace-name $sbName `
             --queue-name scan-reports `
             --name HomeAgentSendOnly `
+            --only-show-errors `
             --query primaryConnectionString -o tsv
         if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($sbConn)) {
             $env:AZURE_SERVICEBUS_CONNECTION_STRING = $sbConn
             & $agentExe --demo --demo-two-step --subnet 192.168.1.0/24 --upload --transport servicebus --compact | Out-Null
             Remove-Item Env:\AZURE_SERVICEBUS_CONNECTION_STRING -ErrorAction SilentlyContinue
-            Write-Host "Demo scan waves 1 and 2 published to Azure Service Bus!" -ForegroundColor Green
+            Write-Host "Demo scan waves 1 and 2 published to Azure Service Bus ($sbName)!" -ForegroundColor Green
         }
     }
 }
 
 Write-Host ""
 Write-Host "Deployment finished!" -ForegroundColor Green
-Write-Host "  Dashboard URL:       $($finalOutputs.dashboardUrl.value)"
-Write-Host "  Service Bus:         $($finalOutputs.serviceBusNamespace.value)"
-Write-Host "  Key Vault:           $($finalOutputs.keyVaultUri.value)"
-Write-Host "  PostgreSQL server:   $($finalOutputs.postgresServerFqdn.value)"
+Write-Host "  Dashboard URL:  $($finalOutputs.dashboardUrl.value)"
+Write-Host "  Service Bus:    $($finalOutputs.serviceBusNamespace.value)"
+Write-Host "  Key Vault:      $($finalOutputs.keyVaultUri.value)"
+Write-Host "  Database mode:  $($finalOutputs.postgresMode.value)"
 Write-Host ""
-Write-Host "Cost tip: stop PostgreSQL when not actively demoing:" -ForegroundColor Yellow
-Write-Host "  az postgres flexible-server stop --resource-group $ResourceGroup --name $($finalOutputs.postgresServerFqdn.value.Split('.')[0])"
+Write-Host "Sign in to the demo dashboard with: admin / admin-local-dev (or viewer / viewer-local-dev)" -ForegroundColor Cyan

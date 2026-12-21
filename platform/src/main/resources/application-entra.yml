@@ -1,0 +1,9 @@
+# Activated alongside 'azure' when AUTH_MODE=entra (SPRING_PROFILES_ACTIVE=azure,entra).
+# Validates Microsoft Entra ID OIDC/JWT access tokens issued for the configured tenant.
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://login.microsoftonline.com/${ENTRA_TENANT_ID}/v2.0

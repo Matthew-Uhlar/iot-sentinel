@@ -1,8 +1,11 @@
 // IoT Sentinel Azure Infrastructure (Phase 5)
 // Cost-optimized for Azure for Students ($100 credit):
-//   - Container Apps Consumption plan (minReplicas = 0 -> scales to zero when idle)
+//   - Container Apps Consumption plan
 //   - Service Bus Basic tier with scan-reports and commands queues
-//   - PostgreSQL Flexible Server Standard_B1ms (smallest burstable SKU)
+//   - PostgreSQL 16: supports Azure Database for PostgreSQL Flexible Server
+//     (useManagedPostgres=true) OR an in-pod postgres:16-alpine sidecar
+//     (useManagedPostgres=false, default for Azure for Students regions where
+//     Flexible Server SKUs are capacity-restricted)
 //   - Key Vault with RBAC and User-Assigned Managed Identity (zero passwords in config)
 //   - Monthly Azure Consumption Budget alert ($10 default)
 
@@ -27,6 +30,9 @@ param entraTenantId string = ''
 param entraClientId string = ''
 param entraApiScope string = ''
 
+@description('Set true to provision Azure Database for PostgreSQL Flexible Server; false uses a private PostgreSQL 16 sidecar inside the platform Container App.')
+param useManagedPostgres bool = false
+
 @description('PostgreSQL administrator username.')
 param postgresAdminUser string = 'sentineladmin'
 
@@ -42,7 +48,7 @@ param agentApiToken string
 @description('Local JWT signing secret when authMode=local (stored in Key Vault).')
 param jwtSecret string
 
-@description('PostgreSQL Flexible Server SKU (Standard_B1ms is smallest burstable; override if unavailable in region).')
+@description('PostgreSQL Flexible Server SKU when useManagedPostgres=true.')
 param postgresSkuName string = 'Standard_B1ms'
 
 @allowed(['Burstable', 'GeneralPurpose'])
@@ -73,6 +79,9 @@ var pgDbName = environmentName == 'demo' ? 'iot_sentinel_demo' : 'iot_sentinel_p
 var placeholderImage = 'mcr.microsoft.com/k8se/quickstart:latest'
 var platformImage = bootstrapPlaceholders ? placeholderImage : '${acr.properties.loginServer}/iot-sentinel-platform:${imageTag}'
 var dashboardImage = bootstrapPlaceholders ? placeholderImage : '${acr.properties.loginServer}/iot-sentinel-dashboard:${imageTag}'
+var springProfiles = authMode == 'entra' ? 'azure,entra' : 'azure'
+var effectivePostgresHost = useManagedPostgres ? postgres.properties.fullyQualifiedDomainName : '127.0.0.1'
+var effectivePostgresSsl = useManagedPostgres ? 'require' : 'disable'
 
 // Built-in Azure RBAC role definition IDs
 var roleAcrPull = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
@@ -240,7 +249,7 @@ resource sbSenderAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01'
   }
 }
 
-resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview' = {
+resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview' = if (useManagedPostgres) {
   name: pgServerName
   location: location
   sku: {
@@ -264,7 +273,7 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-12-01-preview'
   }
 }
 
-resource postgresFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-12-01-preview' = {
+resource postgresFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-12-01-preview' = if (useManagedPostgres) {
   parent: postgres
   name: 'AllowAzureServices'
   properties: {
@@ -273,9 +282,53 @@ resource postgresFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewa
   }
 }
 
-resource postgresDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-12-01-preview' = {
+resource postgresDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-12-01-preview' = if (useManagedPostgres) {
   parent: postgres
   name: pgDbName
+}
+
+var platformContainer = {
+  name: 'platform'
+  image: platformImage
+  resources: {
+    cpu: json('0.5')
+    memory: '1Gi'
+  }
+  env: [
+    { name: 'SPRING_PROFILES_ACTIVE', value: springProfiles }
+    { name: 'POSTGRES_HOST', value: effectivePostgresHost }
+    { name: 'POSTGRES_PORT', value: '5432' }
+    { name: 'POSTGRES_DB', value: pgDbName }
+    { name: 'POSTGRES_USER', value: postgresAdminUser }
+    { name: 'POSTGRES_PASSWORD', secretRef: 'postgres-password' }
+    { name: 'POSTGRES_SSL_MODE', value: effectivePostgresSsl }
+    { name: 'AGENT_API_TOKEN', secretRef: 'agent-api-token' }
+    { name: 'JWT_SECRET', secretRef: 'jwt-secret' }
+    { name: 'ALLOWED_SUBNET', value: allowedSubnet }
+    { name: 'AUTH_MODE', value: authMode }
+    { name: 'ENTRA_TENANT_ID', value: entraTenantId }
+    { name: 'ENTRA_CLIENT_ID', value: entraClientId }
+    { name: 'ENTRA_API_SCOPE', value: entraApiScope }
+    { name: 'AZURE_SERVICEBUS_ENABLED', value: 'true' }
+    { name: 'AZURE_SERVICEBUS_NAMESPACE', value: '${serviceBus.name}.servicebus.windows.net' }
+    { name: 'AZURE_SERVICEBUS_SCAN_QUEUE', value: 'scan-reports' }
+    { name: 'AZURE_SERVICEBUS_COMMAND_QUEUE', value: 'commands' }
+    { name: 'AZURE_CLIENT_ID', value: managedIdentity.properties.clientId }
+  ]
+}
+
+var postgresSidecarContainer = {
+  name: 'postgres'
+  image: 'postgres:16-alpine'
+  resources: {
+    cpu: json('0.25')
+    memory: '0.5Gi'
+  }
+  env: [
+    { name: 'POSTGRES_DB', value: pgDbName }
+    { name: 'POSTGRES_USER', value: postgresAdminUser }
+    { name: 'POSTGRES_PASSWORD', secretRef: 'postgres-password' }
+  ]
 }
 
 resource platformApp 'Microsoft.App/containerApps@2024-03-01' = {
@@ -292,7 +345,6 @@ resource platformApp 'Microsoft.App/containerApps@2024-03-01' = {
     kvSecretsUserAssignment
     sbReceiverAssignment
     sbSenderAssignment
-    postgresDb
   ]
   properties: {
     managedEnvironmentId: containerAppsEnv.id
@@ -327,40 +379,11 @@ resource platformApp 'Microsoft.App/containerApps@2024-03-01' = {
       ]
     }
     template: {
-      containers: [
-        {
-          name: 'platform'
-          image: platformImage
-          resources: {
-            cpu: json('0.5')
-            memory: '1Gi'
-          }
-          env: [
-            { name: 'SPRING_PROFILES_ACTIVE', value: 'azure' }
-            { name: 'POSTGRES_HOST', value: postgres.properties.fullyQualifiedDomainName }
-            { name: 'POSTGRES_PORT', value: '5432' }
-            { name: 'POSTGRES_DB', value: pgDbName }
-            { name: 'POSTGRES_USER', value: postgresAdminUser }
-            { name: 'POSTGRES_PASSWORD', secretRef: 'postgres-password' }
-            { name: 'AGENT_API_TOKEN', secretRef: 'agent-api-token' }
-            { name: 'JWT_SECRET', secretRef: 'jwt-secret' }
-            { name: 'ALLOWED_SUBNET', value: allowedSubnet }
-            { name: 'AUTH_MODE', value: authMode }
-            { name: 'ENTRA_TENANT_ID', value: entraTenantId }
-            { name: 'ENTRA_CLIENT_ID', value: entraClientId }
-            { name: 'ENTRA_API_SCOPE', value: entraApiScope }
-            { name: 'AZURE_SERVICEBUS_ENABLED', value: 'true' }
-            { name: 'AZURE_SERVICEBUS_NAMESPACE', value: '${serviceBus.name}.servicebus.windows.net' }
-            { name: 'AZURE_SERVICEBUS_SCAN_QUEUE', value: 'scan-reports' }
-            { name: 'AZURE_SERVICEBUS_COMMAND_QUEUE', value: 'commands' }
-            { name: 'AZURE_CLIENT_ID', value: managedIdentity.properties.clientId }
-          ]
-        }
-      ]
+      containers: useManagedPostgres ? [platformContainer] : [platformContainer, postgresSidecarContainer]
       scale: {
-        // Scale to zero when idle to conserve Azure for Students credits
-        minReplicas: 0
-        maxReplicas: 2
+        // Keep 1 replica warm when using in-pod sidecar Postgres; scale to 0 with managed Postgres
+        minReplicas: useManagedPostgres ? 0 : 1
+        maxReplicas: useManagedPostgres ? 2 : 1
       }
     }
   }
@@ -452,6 +475,6 @@ output acrLoginServer string = acr.properties.loginServer
 output keyVaultUri string = keyVault.properties.vaultUri
 output serviceBusNamespaceName string = serviceBus.name
 output serviceBusNamespace string = '${serviceBus.name}.servicebus.windows.net'
-output postgresServerFqdn string = postgres.properties.fullyQualifiedDomainName
+output postgresMode string = useManagedPostgres ? 'managed-flexible-server' : 'in-pod-postgres-16-sidecar'
 output dashboardUrl string = 'https://${dashboardApp.properties.configuration.ingress.fqdn}'
 output platformInternalFqdn string = platformApp.properties.configuration.ingress.fqdn
