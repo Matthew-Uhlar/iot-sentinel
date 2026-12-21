@@ -220,5 +220,22 @@ This living document records every major language, framework, security and archi
 - **Decision:** Build an abstract `DeviceEnforcer` base class in `agent/iot_sentinel_agent/enforcers/` that enforces `SubnetGuard.assert_ip_allowed()` before every `apply` and `undo` call, with three adapters: `SimulatedEnforcer`, `PiholeEnforcer` (Pi-hole v6 REST API group isolation) and `AlertOnlyEnforcer` (tailored manual pause/unpause checklist for Spectrum WiFi 7 routers that expose no local LAN API). Pair it with a least-privilege `HomeAgentListenOnly` SAS policy on the Service Bus `commands` queue and dead-lettering for invalid or out-of-subnet commands.
 - **Why:** Works cleanly on Matthew's real Spectrum WiFi 7 home router today without faking router APIs, offers drop-in automated DNS blocking if a Raspberry Pi + Pi-hole is added later and upholds least privilege on every cloud queue credential.
 
+---
+
+## Phase 8: Security Hardening, Load Testing & Portfolio Polish
+
+### D47: Zero-dependency per-IP sliding-window rate limiter (`RateLimitFilter`)
+- **Decision:** Add a pure-Java `OncePerRequestFilter` (`RateLimitFilter`) before Spring Security authentication enforcing per-client-IP sliding-window caps on `POST /api/auth/login` (15/min), `POST /api/scans` (60/min) and `POST /api/agent/**` (30/min), returning `429 Too Many Requests` with `Retry-After: 60`.
+- **Why:** Protects local login against brute force, prevents scan flood spikes and caps AI investigation abuse without introducing Redis or third-party rate-limit dependencies.
+
+### D48: Defense-in-depth browser & API security headers
+- **Decision:** Configure `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Permissions-Policy` in both Spring Security (`SecurityConfig`) and the Nginx dashboard (`dashboard/nginx.conf`), plus a strict `Content-Security-Policy` permitting only `'self'` scripts and Microsoft Entra login connections.
+- **Why:** Blocks clickjacking, MIME sniffing and injected script execution even if a hostile device banner ever reached the browser, complementing React's default JSX escaping and explicit "Untrusted device text" UI framing.
+
+### D49: Automated 220-device PostgreSQL 16 load test (`IngestionLoadTest` & `load-test-200.py`)
+- **Decision:** Add a Testcontainers PostgreSQL 16 benchmark (`IngestionLoadTest`) and standalone Python CLI script (`infra/scripts/load-test-200.py`) validating single-scan ingestion of 220 devices inside `192.168.1.0/24`, idempotent duplicate replay latency and paginated summary/device query performance.
+- **Why:** Proves the relational + JSONB schema scales cleanly far beyond a typical 15-to-40-device home network and catches query regressions automatically during testing.
+
+
 
 

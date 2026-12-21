@@ -21,6 +21,7 @@ public class AppSecurityProperties {
     private long jwtExpirationMinutes = 480;
     private List<String> corsAllowedOrigins = List.of("http://localhost:5173", "http://localhost:3000");
     private LocalUsers localUsers = new LocalUsers();
+    private RateLimit rateLimit = new RateLimit();
 
     public String getAuthMode() { return authMode; }
     public void setAuthMode(String authMode) { this.authMode = authMode; }
@@ -42,6 +43,8 @@ public class AppSecurityProperties {
     public void setCorsAllowedOrigins(List<String> corsAllowedOrigins) { this.corsAllowedOrigins = corsAllowedOrigins; }
     public LocalUsers getLocalUsers() { return localUsers; }
     public void setLocalUsers(LocalUsers localUsers) { this.localUsers = localUsers; }
+    public RateLimit getRateLimit() { return rateLimit; }
+    public void setRateLimit(RateLimit rateLimit) { this.rateLimit = rateLimit; }
 
     public boolean isEntraMode() {
         return "entra".equalsIgnoreCase(authMode);
@@ -61,5 +64,21 @@ public class AppSecurityProperties {
         public void setViewerUsername(String viewerUsername) { this.viewerUsername = viewerUsername; }
         public String getViewerPassword() { return viewerPassword; }
         public void setViewerPassword(String viewerPassword) { this.viewerPassword = viewerPassword; }
+    }
+
+    public static class RateLimit {
+        private boolean enabled = true;
+        private int loginPerMinute = 15;
+        private int scanUploadPerMinute = 60;
+        private int agentPerMinute = 30;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public int getLoginPerMinute() { return loginPerMinute; }
+        public void setLoginPerMinute(int loginPerMinute) { this.loginPerMinute = loginPerMinute; }
+        public int getScanUploadPerMinute() { return scanUploadPerMinute; }
+        public void setScanUploadPerMinute(int scanUploadPerMinute) { this.scanUploadPerMinute = scanUploadPerMinute; }
+        public int getAgentPerMinute() { return agentPerMinute; }
+        public void setAgentPerMinute(int agentPerMinute) { this.agentPerMinute = agentPerMinute; }
     }
 }

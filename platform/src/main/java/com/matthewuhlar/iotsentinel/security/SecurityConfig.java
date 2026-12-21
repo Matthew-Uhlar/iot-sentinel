@@ -31,15 +31,18 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    private final RateLimitFilter rateLimitFilter;
     private final JwtAuthFilter jwtAuthFilter;
     private final AgentTokenFilter agentTokenFilter;
     private final AppSecurityProperties properties;
 
     public SecurityConfig(
+            RateLimitFilter rateLimitFilter,
             JwtAuthFilter jwtAuthFilter,
             AgentTokenFilter agentTokenFilter,
             AppSecurityProperties properties
     ) {
+        this.rateLimitFilter = rateLimitFilter;
         this.jwtAuthFilter = jwtAuthFilter;
         this.agentTokenFilter = agentTokenFilter;
         this.properties = properties;
@@ -50,6 +53,14 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .cors(Customizer.withDefaults())
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.deny())
+                        .contentTypeOptions(Customizer.withDefaults())
+                        .referrerPolicy(ref -> ref.policy(
+                                org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER
+                        ))
+                        .permissionsPolicy(perm -> perm.policy("camera=(), microphone=(), geolocation=()"))
+                )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((req, res, authEx) -> {
@@ -76,6 +87,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/**").hasAnyRole("VIEWER", "ADMIN")
                         .anyRequest().authenticated()
                 )
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(agentTokenFilter, UsernamePasswordAuthenticationFilter.class);
 
         if (properties.isEntraMode()) {
