@@ -1,15 +1,19 @@
-"""Command-line entry point for the IoT Sentinel home scanner (Phases 1 to 3)."""
+"""Command-line entry point for the IoT Sentinel home scanner (Phases 1 to 4)."""
 
 from __future__ import annotations
 
 import argparse
 import os
 import sys
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import requests
 from pydantic import ValidationError
 
 from iot_sentinel_agent.config import load_config
+from iot_sentinel_agent.demo import generate_demo_scan
 from iot_sentinel_agent.oui import OuiLookup
 from iot_sentinel_agent.scanner import NetworkScanner, load_baseline_identities
 from iot_sentinel_agent.subnet_guard import SubnetViolationError
@@ -21,8 +25,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="iot-sentinel-agent",
         description=(
             "Read-only, subnet-locked home network discovery, fingerprinting and "
-            "risk scoring agent. Prints a structured JSON scan report for devices "
-            "inside ALLOWED_SUBNET and optionally uploads it to the platform API."
+            "risk scoring agent. Supports DEMO_MODE=true for synthetic scans "
+            "without touching any real network."
         ),
     )
     parser.add_argument(
@@ -42,6 +46,25 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--agent-id",
         help="Identifier for this agent instance (overrides AGENT_ID).",
+    )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        default=None,
+        help="Emit simulated synthetic devices instead of scanning the real LAN.",
+    )
+    parser.add_argument(
+        "--real",
+        action="store_true",
+        help="Force a live LAN scan even if DEMO_MODE=true is set in .env.",
+    )
+    parser.add_argument(
+        "--demo-two-step",
+        action="store_true",
+        help=(
+            "In demo mode, emit wave 1 (23 baseline devices) followed by wave 2 "
+            "(25 devices with overnight arrivals) so new_device alerts populate."
+        ),
     )
     parser.add_argument(
         "--ports",
@@ -76,6 +99,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Upload the completed scan report to PLATFORM_API_URL via POST /api/scans.",
     )
     parser.add_argument(
+        "--wait-for-platform",
+        type=int,
+        default=0,
+        help="Wait up to N seconds for PLATFORM_API_URL/api/health before uploading.",
+    )
+    parser.add_argument(
         "--api-url",
         help="Platform base URL for --upload (overrides PLATFORM_API_URL).",
     )
@@ -96,9 +125,28 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _wait_for_health(api_url: str, max_seconds: int) -> None:
+    health_url = f"{api_url.rstrip('/')}/api/health"
+    deadline = time.monotonic() + max_seconds
+    while time.monotonic() < deadline:
+        try:
+            resp = requests.get(health_url, timeout=3.0)
+            if resp.status_code == 200:
+                return
+        except requests.RequestException:
+            pass
+        time.sleep(2.0)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    demo_override: bool | None = None
+    if args.real:
+        demo_override = False
+    elif args.demo:
+        demo_override = True
 
     try:
         config = load_config(
@@ -107,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             overrides={
                 "allowed_subnet": args.subnet,
                 "agent_id": args.agent_id,
+                "demo_mode": demo_override,
                 "scan_ports": args.ports,
                 "rate_limit_per_sec": args.rate_limit,
             },
@@ -119,14 +168,47 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
 
-    scanner = NetworkScanner(
-        config,
-        oui_lookup=oui_lookup,
-        known_identities=known_identities,
-    )
-    report = scanner.run_scan(skip_ports=args.skip_ports)
+    reports = []
+    if config.demo_mode:
+        if args.demo_two_step:
+            now = datetime.now(timezone.utc)
+            wave1 = generate_demo_scan(
+                config,
+                wave=1,
+                oui_lookup=oui_lookup,
+                started_at=now - timedelta(minutes=15),
+                deterministic_scan_id="demo-seed-wave-1",
+            )
+            wave1_macs = {d.mac for d in wave1.devices if d.mac}
+            wave2 = generate_demo_scan(
+                config,
+                wave=2,
+                known_identities=wave1_macs,
+                oui_lookup=oui_lookup,
+                started_at=now,
+                deterministic_scan_id="demo-seed-wave-2",
+            )
+            reports = [wave1, wave2]
+        else:
+            reports = [
+                generate_demo_scan(
+                    config,
+                    wave=2,
+                    known_identities=known_identities,
+                    oui_lookup=oui_lookup,
+                )
+            ]
+    else:
+        scanner = NetworkScanner(
+            config,
+            oui_lookup=oui_lookup,
+            known_identities=known_identities,
+        )
+        reports = [scanner.run_scan(skip_ports=args.skip_ports)]
+
+    final_report = reports[-1]
     indent = None if args.compact else 2
-    payload = report.model_dump_json(indent=indent)
+    payload = final_report.model_dump_json(indent=indent)
 
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -135,17 +217,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.upload:
         api_url = args.api_url or os.getenv("PLATFORM_API_URL", "http://localhost:8080")
         api_token = args.api_token or os.getenv("AGENT_API_TOKEN", "")
-        try:
-            result = upload_scan_report(report, api_url=api_url, agent_token=api_token)
-            print(
-                f"Uploaded scan {result.external_scan_id} to {api_url} "
-                f"(db_id={result.scan_db_id}, devices={result.devices_processed}, "
-                f"alerts={result.alerts_created}, duplicate={result.duplicate}).",
-                file=sys.stderr,
-            )
-        except UploadError as exc:
-            print(f"Upload error: {exc}", file=sys.stderr)
-            return 3
+        if args.wait_for_platform > 0:
+            _wait_for_health(api_url, args.wait_for_platform)
+        for report in reports:
+            try:
+                result = upload_scan_report(report, api_url=api_url, agent_token=api_token)
+                print(
+                    f"Uploaded scan {result.external_scan_id} to {api_url} "
+                    f"(db_id={result.scan_db_id}, devices={result.devices_processed}, "
+                    f"alerts={result.alerts_created}, duplicate={result.duplicate}).",
+                    file=sys.stderr,
+                )
+            except UploadError as exc:
+                print(f"Upload error: {exc}", file=sys.stderr)
+                return 3
 
     print(payload)
     return 0

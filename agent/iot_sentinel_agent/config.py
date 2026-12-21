@@ -26,6 +26,7 @@ class AgentConfig(BaseModel):
 
     allowed_subnet: str
     agent_id: str = Field(default="home-agent-local", min_length=1, max_length=128)
+    demo_mode: bool = False
     scan_ports: tuple[int, ...] = DEFAULT_SCAN_PORTS
     rate_limit_per_sec: float = Field(default=20.0, gt=0.0, le=100.0)
     arp_timeout_seconds: float = Field(default=2.0, ge=0.5, le=10.0)
@@ -65,6 +66,12 @@ def _parse_ports(raw: str | list[int] | tuple[int, ...]) -> tuple[int, ...]:
     return tuple(int(part) for part in parts)
 
 
+def _parse_bool(raw: str | bool) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 def load_config(
     *,
     env_file: Path | None = None,
@@ -89,6 +96,7 @@ def load_config(
     env_map: dict[str, tuple[str, Any]] = {
         "ALLOWED_SUBNET": ("allowed_subnet", str),
         "AGENT_ID": ("agent_id", str),
+        "DEMO_MODE": ("demo_mode", _parse_bool),
         "SCAN_PORTS": ("scan_ports", _parse_ports),
         "SCAN_RATE_LIMIT_PER_SEC": ("rate_limit_per_sec", float),
         "ARP_TIMEOUT_SECONDS": ("arp_timeout_seconds", float),
@@ -108,6 +116,8 @@ def load_config(
             if value is not None:
                 if key == "scan_ports":
                     merged[key] = _parse_ports(value)
+                elif key == "demo_mode":
+                    merged[key] = _parse_bool(value)
                 else:
                     merged[key] = value
 

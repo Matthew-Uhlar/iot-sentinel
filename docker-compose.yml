@@ -51,5 +51,23 @@ services:
     ports:
       - "3000:80"
 
+  # Populates the local dashboard with 25 synthetic devices and planted issues
+  # when running `docker compose up`. Idempotent on restarts and uses no real data.
+  # For private real-network use, start only: docker compose up -d postgres platform dashboard
+  demo-agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: iot-sentinel-demo-agent
+    depends_on:
+      - platform
+    environment:
+      DEMO_MODE: "true"
+      ALLOWED_SUBNET: ${ALLOWED_SUBNET:-192.168.1.0/24}
+      AGENT_ID: demo-home-agent
+      PLATFORM_API_URL: http://platform:8080
+      AGENT_API_TOKEN: ${AGENT_API_TOKEN:-replace-with-local-dev-token}
+    restart: "no"
+
 volumes:
   postgres_data:

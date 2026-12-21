@@ -226,6 +226,11 @@ export default function App() {
           </nav>
 
           <div className="topbar-right">
+            {summary?.latestScan?.demoMode && (
+              <span className="badge badge-medium" title="Showing simulated synthetic devices only">
+                Demo Mode
+              </span>
+            )}
             <span className="live-indicator" title="Live updates via Server-Sent Events">
               <span className={`live-dot ${liveConnected ? '' : 'offline'}`} />
               {liveConnected ? 'Live' : 'Polling'}

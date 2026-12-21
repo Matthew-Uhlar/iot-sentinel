@@ -1,6 +1,6 @@
 # IoT Sentinel
 
-*Working name. Status: Phases 0 through 3 complete (Python home scanner verified live on Windows; Java 21 / Spring Boot 3 API verified with JUnit, Mockito and PostgreSQL 16 Testcontainers; React TypeScript dashboard built). Phase 4 (demo mode) is next.*
+*Working name. Status: Phases 0 through 4 (MVP) complete and verified. Phase 5 (Azure deployment with Service Bus, Key Vault and Entra ID) is next.*
 
 IoT Sentinel is an agentless home network visibility and segmentation tool. A lightweight local agent discovers and fingerprints every device on your home network, a Java and Spring Boot platform scores device risk, an AI agent investigates vulnerabilities using read-only tools and guardrails and risky IoT devices are isolated only after explicit human approval.
 
@@ -13,12 +13,42 @@ This project is being built in phases so each milestone ends with working, testa
 | Phase 0 | Repository setup, folder layout, safety rules and secret scanning | Complete |
 | Phase 1 | Python home scanner with subnet lock, ARP/mDNS/SSDP discovery and gentle port scanning | Complete (verified live on Windows PC) |
 | Phase 2 | MAC OUI vendor lookup, device fingerprinting and rule-based risk scoring | Complete (verified with offline fixture tests) |
-| Phase 3 | Spring Boot API, PostgreSQL schema, React dashboard and Docker Compose | Complete (verified with Testcontainers and Vite build) |
-| Phase 4 | Demo mode with simulated network and planted security issues | Next |
-| Phase 5 | Azure deployment (Container Apps, Service Bus, PostgreSQL, Key Vault and Entra ID) | Planned |
+| Phase 3 | Spring Boot API, PostgreSQL schema, React dashboard and Docker Compose | Complete (verified with Testcontainers and live Windows scan) |
+| Phase 4 | Demo mode with simulated 25-device network, planted issues and full-history secret scan | Complete (verified with 59 agent tests and Gitleaks) |
+| Phase 5 | Azure deployment (Container Apps, Service Bus, PostgreSQL, Key Vault and Entra ID) | Next |
 | Phase 6 | Guardrailed AI investigation agent with NVD CVE lookup and evaluation suite | Planned |
 | Phase 7 | Approval-gated isolation (Pi-hole DNS blocking, alert-only and simulated demo enforcement) | Planned |
 | Phase 8 | Security hardening, load testing and portfolio documentation | Planned |
+
+## Try the live local demo (zero real network data)
+
+Anyone can clone this repository and run the complete stack locally in **Demo Mode** (25 synthetic home devices, planted security problems and overnight new-device alerts):
+
+```bash
+git clone https://github.com/Matthew-Uhlar/iot-sentinel.git
+cd iot-sentinel
+docker compose up --build
+```
+
+Open `http://localhost:3000` in your browser and sign in with one of the local demo accounts:
+
+| Role | Username | Password | Permissions |
+| --- | --- | --- | --- |
+| Admin | `admin` | `admin-local-dev` | View devices, findings and alerts; acknowledge alerts; update device and finding statuses |
+| Viewer | `viewer` | `viewer-local-dev` | Read-only access across devices, findings and alerts |
+
+- Swagger / OpenAPI interactive docs run at `http://localhost:8080/swagger-ui.html`.
+- The `demo-agent` container runs once on startup (`DEMO_MODE=true`), uploading two deterministic synthetic scans (`demo-seed-wave-1` with 23 devices and `demo-seed-wave-2` with 25 devices) so scan history and `new_device` alerts populate automatically without touching your real LAN.
+- To stop and wipe demo data later: `docker compose down -v`.
+
+### Running against your real home network (private mode)
+
+1. Copy `.env.example` to `.env` and set `ALLOWED_SUBNET` to your own home subnet (plus strong passwords for `ADMIN_PASSWORD`, `VIEWER_PASSWORD`, `AGENT_API_TOKEN` and `JWT_SECRET`). Never commit `.env`.
+2. Start only the platform stack (skipping `demo-agent`):
+   ```bash
+   docker compose up --build -d postgres platform dashboard
+   ```
+3. Run the Python home agent with Administrator privileges on your home machine using `--real --upload` (see [agent/README.md](agent/README.md)).
 
 ## Safety rules
 
@@ -31,35 +61,35 @@ These rules govern every line of code in this repository and are enforced in cod
 5. **No real data in public.** Secrets stay in git-ignored `.env` files locally and Azure Key Vault in the cloud. Any public repository, demo environment or screenshot uses simulated data from demo mode only.
 6. **Device data is untrusted input.** Hostnames, service banners and web page titles come from network devices and are treated as untrusted data everywhere, including inside prompts sent to the AI model, to defend against prompt injection.
 
-## Planned architecture
+## Architecture
 
 IoT Sentinel is split into two halves:
 
 - **Home agent (`agent/`):** Runs locally on a Windows PC (or Linux/Raspberry Pi) inside the home network because a cloud service cannot see private LAN traffic. It makes outbound-only connections so no router ports ever need to be opened.
 - **Cloud platform (`platform/`, `dashboard/`, `infra/`):** Stores scan history in PostgreSQL, evaluates deterministic risk rules, runs a read-only AI investigation agent behind strict guardrails, serves the React dashboard and queues approved isolation commands back to the home agent through Azure Service Bus.
 
-See [docs/architecture.md](docs/architecture.md) for the planned data flow, tech stack and table layout. See [docs/environment-notes.md](docs/environment-notes.md) for Windows PC agent notes and router isolation constraints. See [docs/decisions.md](docs/decisions.md) for the phase-by-phase engineering decision log.
+See [docs/architecture.md](docs/architecture.md) for the data flow, tech stack and table layout. See [docs/environment-notes.md](docs/environment-notes.md) for Windows PC agent notes and router isolation constraints. See [docs/decisions.md](docs/decisions.md) for the phase-by-phase engineering decision log.
 
 ## Repository layout
 
 ```text
 iot-sentinel/
-├── agent/                  # Python home network scanner and command runner (Phase 1+)
-├── platform/               # Java 21 / Spring Boot 3 services (Phase 3+)
-├── dashboard/              # React / TypeScript / Vite web UI (Phase 3+)
+├── agent/                  # Python home network scanner, OUI/risk engine and Demo Mode
+├── platform/               # Java 21 / Spring Boot 3 API, Flyway migrations and Testcontainers tests
+├── dashboard/              # React / TypeScript / Vite security console and Nginx proxy
 ├── infra/                  # Azure deployment scripts and IaC (Phase 5+)
-├── docs/                   # Architecture notes, environment notes and design decisions
-├── .github/workflows/      # Manual CI workflows (Gitleaks secret scan via workflow_dispatch)
+├── docs/                   # Architecture notes, environment notes and decision log
+├── .github/workflows/      # Manual CI workflows (Gitleaks and build/test via workflow_dispatch)
+├── docker-compose.yml      # Local PostgreSQL, platform, dashboard and demo-agent stack
+├── .gitleaks.toml          # Full-history secret scan configuration
 ├── .env.example            # Safe template for local environment variables
 └── .gitignore              # Blocks secrets, scan dumps, logs and Terraform state
 ```
 
-## Local setup (Phase 0)
+## Recording a public demo GIF or video
 
-1. Copy `.env.example` to `.env` on your local machine:
-   ```bash
-   cp .env.example .env
-   ```
-2. Set `ALLOWED_SUBNET` in `.env` to your own home subnet (for example `192.168.1.0/24`). Never commit `.env`.
-3. Keep the repository **private** until Phase 4 (demo mode) is complete and a full-history `gitleaks` scan passes cleanly.
-4. On GitHub, enable **Secret scanning** and **Push protection** under repository Settings > Code security and analysis.
+Always confirm the amber **Demo Mode** badge is visible in the top bar before recording any screenshots, GIFs or videos so zero real home network data is ever captured:
+
+1. Start fresh with `docker compose down -v && docker compose up --build -d`.
+2. Sign in at `http://localhost:3000` as `admin` / `admin-local-dev`.
+3. Walk through the risk summary cards, filter by `Critical` / `Camera`, open `Front-Door-Camera.local` to show the Telnet + Boa + RTSP findings and "Untrusted device text" badges, switch to **Alerts** and acknowledge a `new_device` alert.

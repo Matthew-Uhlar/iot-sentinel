@@ -1,0 +1,15 @@
+title = "IoT Sentinel Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+# Narrowly allowlist only the synthetic non-secret JUnit test placeholder so
+# real credentials pasted anywhere (including in tests) are still caught.
+[[allowlists]]
+description = "Synthetic HS256 test-only placeholder in PlatformIntegrationTest"
+paths = [
+    '''platform/src/test/java/com/matthewuhlar/iotsentinel/PlatformIntegrationTest\.java''',
+]
+regexes = [
+    '''integration-test-jwt-secret-must-be-at-least-32-chars''',
+]

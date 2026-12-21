@@ -111,3 +111,23 @@ This living document records every major language, framework, security and archi
 ### D23: Local Docker Compose and manual-only CI workflow
 - **Decision:** Provide root `docker-compose.yml` running PostgreSQL 16, the Spring Boot API and the Nginx-hosted React dashboard together. Add `.github/workflows/ci.yml` triggered strictly by `workflow_dispatch`.
 - **Why:** Anyone can start the entire local stack with one command (`docker compose up --build`) while keeping automatic GitHub Actions usage at zero to preserve free Actions credits.
+
+---
+
+## Phase 4: Demo Mode and Simulated Network
+
+### D24: Deterministic 25-device synthetic network generator (`agent/iot_sentinel_agent/demo.py`)
+- **Decision:** Build a deterministic simulated LAN generator with 25 fake home devices (23 baseline devices in wave 1 plus 2 overnight arrivals in wave 2) covering every device category (`camera`, `tv`, `printer`, `phone`, `laptop`, `desktop`, `smart_plug`, `router`, `smart_speaker`, `iot_hub` and `unknown`) and planted security issues (Telnet + Boa + RTSP on cameras, RomPager + UPnP on the router, plaintext MQTT on a smart plug, unencrypted HTTP admin panels and unknown randomized-MAC devices).
+- **Why:** Anyone cloning the repository can run `docker compose up --build` and inspect a realistic security console with zero real home network data. The planted issues also form the foundation for the Phase 6 AI agent evaluation suite.
+
+### D25: Synthetic MAC generation using public IEEE OUIs plus SHA-256 NIC bytes
+- **Decision:** Generate demo MAC addresses by combining real public IEEE vendor OUI prefixes (or locally administered prefixes for randomized MAC devices) with the first three bytes of `SHA-256("iot-sentinel-demo:" + device_seed)`.
+- **Why:** Guarantees zero real MAC addresses exist anywhere in the repository while keeping OUI vendor lookups and randomized MAC detection realistic and repeatable across runs.
+
+### D26: Idempotent two-step `demo-agent` service in Docker Compose
+- **Decision:** Package the Python agent in a non-root Docker image (`agent/Dockerfile`) and include a one-shot `demo-agent` service in `docker-compose.yml` that uploads `demo-seed-wave-1` (23 devices) followed by `demo-seed-wave-2` (25 devices).
+- **Why:** Produces genuine scan history (two observations per baseline device) and triggers real `new_device` alerts automatically on first boot. Fixed deterministic `external_scan_id` values make restarts 100% idempotent without duplicate rows, while private real-network users can start just `postgres`, `platform` and `dashboard`.
+
+### D27: Narrow Gitleaks allowlist verified over full Git history
+- **Decision:** Run official Gitleaks (`zricethezav/gitleaks:latest`) across the full Git history locally via Docker (consuming zero GitHub Actions minutes) and add `.gitleaks.toml` allowlisting only the single synthetic JUnit HS256 test placeholder in `PlatformIntegrationTest.java`.
+- **Why:** Avoids a broad `tests/**` exemption so accidental real secrets pasted into test files are still blocked while keeping full-history secret scans clean before making the repository public.

@@ -88,8 +88,10 @@ export function LoginView({ onSuccess }: LoginViewProps) {
         </form>
 
         <p style={{ marginTop: 16, marginBottom: 0, fontSize: 12 }}>
-          Local defaults are configured in your git-ignored <span className="mono">.env</span>{' '}
-          file (<span className="mono">ADMIN_USERNAME</span> / <span className="mono">VIEWER_USERNAME</span>).
+          Local / demo defaults: <span className="mono">admin</span> /{' '}
+          <span className="mono">admin-local-dev</span> (full access) or{' '}
+          <span className="mono">viewer</span> / <span className="mono">viewer-local-dev</span>{' '}
+          (read-only). Override these in your git-ignored <span className="mono">.env</span>.
         </p>
       </section>
     </main>
