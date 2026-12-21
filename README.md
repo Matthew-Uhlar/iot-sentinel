@@ -1,6 +1,6 @@
 # IoT Sentinel
 
-*Working name. Status: Phase 0 (project setup) complete. Implementation is in progress.*
+*Working name. Status: Phase 0 complete and Phase 1 implemented with offline unit tests passing (awaiting first live home scan on Windows PC).*
 
 IoT Sentinel is an agentless home network visibility and segmentation tool. A lightweight local agent discovers and fingerprints every device on your home network, a Java and Spring Boot platform scores device risk, an AI agent investigates vulnerabilities using read-only tools and guardrails and risky IoT devices are isolated only after explicit human approval.
 
@@ -11,8 +11,8 @@ This project is being built in phases so each milestone ends with working, testa
 | Phase | Goal | Status |
 | --- | --- | --- |
 | Phase 0 | Repository setup, folder layout, safety rules and secret scanning | Complete |
-| Phase 1 | Python home scanner with subnet lock, ARP/mDNS/SSDP discovery and gentle port scanning | Next |
-| Phase 2 | MAC OUI vendor lookup, device fingerprinting and rule-based risk scoring | Planned |
+| Phase 1 | Python home scanner with subnet lock, ARP/mDNS/SSDP discovery and gentle port scanning | Implemented (offline tests passing) |
+| Phase 2 | MAC OUI vendor lookup, device fingerprinting and rule-based risk scoring | Next |
 | Phase 3 | Spring Boot API, PostgreSQL schema, React dashboard and Docker Compose | Planned |
 | Phase 4 | Demo mode with simulated network and planted security issues | Planned |
 | Phase 5 | Azure deployment (Container Apps, Service Bus, PostgreSQL, Key Vault and Entra ID) | Planned |
