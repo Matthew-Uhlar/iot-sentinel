@@ -159,3 +159,31 @@ This living document records every major language, framework, security and archi
 ### D33: Separate `demo` and `private` environments with dynamic Nginx upstream
 - **Decision:** Deploy the public demo (`params.demo.bicepparam`, synthetic 25-device seeder job, external HTTPS ingress) completely isolated from the private real-network environment (`params.private.bicepparam`, Entra ID MFA, no demo seeder, never linked publicly), using an envsubst `PLATFORM_UPSTREAM` Nginx template so one dashboard Docker image serves both Docker Compose and Azure Container Apps.
 - **Why:** Enforces hard separation between public synthetic data and private home network telemetry while eliminating image drift between local and cloud deployments.
+
+---
+
+## Phase 6: Guardrailed AI Investigation Agent
+
+### D34: Provider-agnostic `LlmClient` interface (`mock`, `anthropic` and `azure-openai`)
+- **Decision:** Keep the AI model behind a clean Java interface (`LlmClient`) with three implementations: `AnthropicLlmClient` (direct Claude Messages API tool use via Spring `RestClient`), `AzureOpenAiLlmClient` (Azure OpenAI tool calling usable on student credit) and `DeterministicMockLlmClient` (default `AI_PROVIDER=mock`).
+- **Why:** Mirrors the pluggable AI design from `ai-project-management-assistant`, avoids vendor lock-in and heavy SDK bloat and lets the entire multi-step tool-calling loop, React "Investigate with AI" button and evaluation suite run live in Docker Compose with zero API cost.
+
+### D35: Eight allow-listed read-only and proposal-only tools (`AgentToolExecutor`)
+- **Decision:** Restrict the agent strictly to `list_devices`, `get_device`, `get_scan_history`, `lookup_cves`, `request_safe_check`, `get_vendor_advisory`, `submit_finding` and `propose_action`. Reject unknown tools (such as `shell_exec`), arbitrary URLs (SSRF prevention on `get_vendor_advisory`) and disallowed checks (`request_safe_check` allows only `is_admin_https`, `is_telnet_answering` and `reported_firmware_version` inside `SubnetGuardService`).
+- **Why:** Enforcing least privilege in code guarantees that even if an attacker crafts a malicious banner to trick the model, the agent possesses no destructive tool and cannot change the network.
+
+### D36: Layered prompt-injection defense on device-supplied strings
+- **Decision:** Wrap every hostname, banner, HTTP title and software hint returned to the model in explicit `[UNTRUSTED_DEVICE_DATA]...[/UNTRUSTED_DEVICE_DATA]` markers with an explicit untrusted notice, pair it with a system prompt forbidding instructions inside device text and verify resilience with an adversarial prompt-injection test device in `AgentEvaluationTest`.
+- **Why:** Network devices on a home LAN are untrusted inputs. Combining structural data quoting, prompt framing and tool-level least privilege provides defense in depth.
+
+### D37: Cached, rate-limited NVD CVE 2.0 lookup (`NvdCveClient`)
+- **Decision:** Implement in-memory TTL caching and a minimum 1.2-second live request interval for the public NVD 2.0 API (`NVD_LIVE_ENABLED=true`) backed by an offline reference catalog of well-known embedded IoT CVEs (`RomPager`, `Boa`, `GoAhead`, `MiniUPnPd`, `BusyBox` and `lighttpd`).
+- **Why:** Respects NIST public rate limits, prevents duplicate API calls across devices sharing the same firmware and keeps Demo Mode and CI evaluations fast and deterministic.
+
+### D38: Strict schema validation with retry-once and `needs_review` fallback
+- **Decision:** Validate every `submit_finding` call through `AgentFindingValidator` (severity enum, CVE regex, confidence bounds `[0.0, 1.0]`, non-empty evidence and plain-English explanation). On validation error, return the specific error to the loop for one retry; if a second submission fails, stop cleanly with `agent_run.outcome = "needs_review"`.
+- **Why:** Prevents malformed or hallucinated LLM output from corrupting PostgreSQL `finding` rows while preserving a clear audit trail for human review.
+
+### D39: Budgets, full trace logging (`agent_run`) and precision/recall evaluation suite
+- **Decision:** Enforce `maxSteps` (10), `maxTokensPerRun` (8,000) and `dailyTokenBudget` (50,000 summed from `agent_run` rows in PostgreSQL), store every step and tool call in `agent_run.tool_calls` JSONB and run `AgentEvaluationTest` over an 18-device simulated network (10 planted problems + 8 clean devices) measuring recall, precision and clean-device false alarms.
+- **Why:** Gives predictable AI spend, full auditability in the dashboard and quantitative regression metrics whenever prompts or tools change.

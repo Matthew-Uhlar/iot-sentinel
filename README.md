@@ -1,6 +1,6 @@
 # IoT Sentinel
 
-*Working name. Status: Phases 0 through 4 (MVP) complete and verified. Phase 5 Azure code, Service Bus, Entra ID and Bicep templates are implemented and tested locally (awaiting live Azure for Students deployment). Phase 6 (AI investigation agent) is next.*
+*Working name. Status: Phases 0 through 4 and Phase 6 (AI investigation agent) complete and verified locally. Phase 5 Azure code and Bicep templates are ready for live Azure for Students deploy. Phase 7 (approval-gated isolation) is next.*
 
 IoT Sentinel is an agentless home network visibility and segmentation tool. A lightweight local agent discovers and fingerprints every device on your home network, a Java and Spring Boot platform scores device risk, an AI agent investigates vulnerabilities using read-only tools and guardrails and risky IoT devices are isolated only after explicit human approval.
 
@@ -14,10 +14,10 @@ This project is being built in phases so each milestone ends with working, testa
 | Phase 1 | Python home scanner with subnet lock, ARP/mDNS/SSDP discovery and gentle port scanning | Complete (verified live on Windows PC) |
 | Phase 2 | MAC OUI vendor lookup, device fingerprinting and rule-based risk scoring | Complete (verified with offline fixture tests) |
 | Phase 3 | Spring Boot API, PostgreSQL schema, React dashboard and Docker Compose | Complete (verified with Testcontainers and live Windows scan) |
-| Phase 4 | Demo mode with simulated 25-device network, planted issues and full-history secret scan | Complete (verified with 59+ agent tests and Gitleaks) |
+| Phase 4 | Demo mode with simulated 25-device network, planted issues and full-history secret scan | Complete (verified with 61 agent tests and Gitleaks) |
 | Phase 5 | Azure deployment (Container Apps, Service Bus, PostgreSQL, Key Vault, Entra ID and Bicep IaC) | Code & Bicep ready (awaiting live Azure deploy) |
-| Phase 6 | Guardrailed AI investigation agent with NVD CVE lookup and evaluation suite | Next |
-| Phase 7 | Approval-gated isolation (Pi-hole DNS blocking, alert-only and simulated demo enforcement) | Planned |
+| Phase 6 | Guardrailed AI investigation agent with NVD CVE lookup, trace logging and evaluation suite | Complete (100% recall/precision on 18-device eval suite) |
+| Phase 7 | Approval-gated isolation (Pi-hole DNS blocking, alert-only and simulated demo enforcement) | Next |
 | Phase 8 | Security hardening, load testing and portfolio documentation | Planned |
 
 ## Try the live local demo (zero real network data)

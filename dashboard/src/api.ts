@@ -152,3 +152,15 @@ export async function acknowledgeAlert(token: string, id: number): Promise<Alert
     method: 'POST',
   });
 }
+
+export async function investigateDevice(token: string, deviceId: number): Promise<unknown> {
+  return requestJson(`/api/agent/investigate/${deviceId}`, token, {
+    method: 'POST',
+  });
+}
+
+export async function investigateHighRisk(token: string, minRiskScore = 20): Promise<unknown> {
+  return requestJson(`/api/agent/investigate-high-risk?minRiskScore=${minRiskScore}`, token, {
+    method: 'POST',
+  });
+}

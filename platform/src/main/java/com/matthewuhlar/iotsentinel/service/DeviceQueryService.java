@@ -3,14 +3,8 @@ package com.matthewuhlar.iotsentinel.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.matthewuhlar.iotsentinel.dto.ApiDtos.*;
-import com.matthewuhlar.iotsentinel.entity.AlertEntity;
-import com.matthewuhlar.iotsentinel.entity.DeviceEntity;
-import com.matthewuhlar.iotsentinel.entity.FindingEntity;
-import com.matthewuhlar.iotsentinel.entity.ObservationEntity;
-import com.matthewuhlar.iotsentinel.repository.AlertRepository;
-import com.matthewuhlar.iotsentinel.repository.DeviceRepository;
-import com.matthewuhlar.iotsentinel.repository.FindingRepository;
-import com.matthewuhlar.iotsentinel.repository.ObservationRepository;
+import com.matthewuhlar.iotsentinel.entity.*;
+import com.matthewuhlar.iotsentinel.repository.*;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,6 +25,8 @@ public class DeviceQueryService {
     private final ObservationRepository observationRepository;
     private final FindingRepository findingRepository;
     private final AlertRepository alertRepository;
+    private final ActionRepository actionRepository;
+    private final AgentRunRepository agentRunRepository;
     private final AuditService auditService;
 
     public DeviceQueryService(
@@ -38,12 +34,16 @@ public class DeviceQueryService {
             ObservationRepository observationRepository,
             FindingRepository findingRepository,
             AlertRepository alertRepository,
+            ActionRepository actionRepository,
+            AgentRunRepository agentRunRepository,
             AuditService auditService
     ) {
         this.deviceRepository = deviceRepository;
         this.observationRepository = observationRepository;
         this.findingRepository = findingRepository;
         this.alertRepository = alertRepository;
+        this.actionRepository = actionRepository;
+        this.agentRunRepository = agentRunRepository;
         this.auditService = auditService;
     }
 
@@ -104,6 +104,18 @@ public class DeviceQueryService {
                 .map(this::toAlertDto)
                 .toList();
 
+        List<ActionDto> proposedActions = actionRepository
+                .findTop20ByDeviceIdOrderByCreatedAtDesc(deviceId)
+                .stream()
+                .map(this::toActionDto)
+                .toList();
+
+        List<AgentRunDto> agentRuns = agentRunRepository
+                .findTop10ByDeviceIdOrderByStartedAtDesc(deviceId)
+                .stream()
+                .map(this::toAgentRunDto)
+                .toList();
+
         return new DeviceDetailDto(
                 device.getId(),
                 device.getMac(),
@@ -123,7 +135,9 @@ public class DeviceQueryService {
                 device.getSoftwareHints(),
                 observations,
                 findings,
-                alerts
+                alerts,
+                proposedActions,
+                agentRuns
         );
     }
 
@@ -221,6 +235,40 @@ public class DeviceQueryService {
                 a.isAcknowledged(),
                 a.getAcknowledgedAt(),
                 a.getAcknowledgedBy()
+        );
+    }
+
+    private ActionDto toActionDto(ActionEntity act) {
+        DeviceEntity d = act.getDevice();
+        return new ActionDto(
+                act.getId(),
+                d.getId(),
+                d.getIp(),
+                d.getHostname(),
+                act.getKind(),
+                act.getReason(),
+                act.getRequestedBy(),
+                act.getApprovedBy(),
+                act.getStatus(),
+                act.getResult(),
+                act.getCreatedAt(),
+                act.getUpdatedAt()
+        );
+    }
+
+    private AgentRunDto toAgentRunDto(AgentRunEntity r) {
+        DeviceEntity d = r.getDevice();
+        return new AgentRunDto(
+                r.getId(),
+                d != null ? d.getId() : null,
+                d != null ? d.getIp() : null,
+                d != null ? d.getHostname() : null,
+                r.getStartedAt(),
+                r.getFinishedAt(),
+                r.getSteps(),
+                r.getToolCalls(),
+                r.getTokens(),
+                r.getOutcome()
         );
     }
 }

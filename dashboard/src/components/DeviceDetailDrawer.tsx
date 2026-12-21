@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { updateDeviceStatus, updateFindingStatus } from '../api';
+import { investigateDevice, updateDeviceStatus, updateFindingStatus } from '../api';
 import type { DeviceDetail } from '../types';
 
 interface DeviceDetailDrawerProps {
@@ -20,6 +20,7 @@ export function DeviceDetailDrawer({
   onMutated,
 }: DeviceDetailDrawerProps) {
   const [busy, setBusy] = useState(false);
+  const [investigating, setInvestigating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!detail && !loading) {
@@ -53,6 +54,20 @@ export function DeviceDetailDrawer({
     }
   }
 
+  async function handleInvestigate() {
+    if (!detail) return;
+    setInvestigating(true);
+    setError(null);
+    try {
+      await investigateDevice(token, detail.id);
+      onMutated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI investigation failed.');
+    } finally {
+      setInvestigating(false);
+    }
+  }
+
   return (
     <div className="drawer-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
       <aside className="drawer" onClick={(e) => e.stopPropagation()}>
@@ -65,9 +80,22 @@ export function DeviceDetailDrawer({
               </div>
             )}
           </div>
-          <button id="close-drawer-btn" type="button" className="btn btn-sm" onClick={onClose}>
-            Close
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {detail && isAdmin && (
+              <button
+                id="investigate-device-btn"
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={investigating}
+                onClick={() => void handleInvestigate()}
+              >
+                {investigating ? 'Investigating...' : 'Investigate with AI'}
+              </button>
+            )}
+            <button id="close-drawer-btn" type="button" className="btn btn-sm" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </div>
 
         <div className="drawer-body">
@@ -129,6 +157,32 @@ export function DeviceDetailDrawer({
                 </div>
               </div>
 
+              {detail.proposedActions?.length > 0 && (
+                <section>
+                  <h3 className="section-title">
+                    Proposed Actions ({detail.proposedActions.length})
+                  </h3>
+                  <div className="item-list">
+                    {detail.proposedActions.map((act) => (
+                      <div key={act.id} className="list-card">
+                        <div className="list-card-header">
+                          <strong style={{ textTransform: 'capitalize' }}>
+                            Proposed: {act.kind}
+                          </strong>
+                          <span className="badge badge-medium">{act.status}</span>
+                        </div>
+                        <p style={{ margin: '4px 0', color: 'var(--ink-secondary)', fontSize: 13 }}>
+                          {act.reason}
+                        </p>
+                        <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                          Requested by {act.requestedBy} · Requires explicit human approval before execution
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               {detail.fingerprintReasons?.length > 0 && (
                 <section>
                   <h3 className="section-title">Classification Evidence</h3>
@@ -142,7 +196,7 @@ export function DeviceDetailDrawer({
 
               {detail.softwareHints?.length > 0 && (
                 <section>
-                  <h3 className="section-title">Detected Software Hints (Phase 6 CVE Inputs)</h3>
+                  <h3 className="section-title">Detected Software Hints</h3>
                   <div className="untrusted-box">
                     <div className="untrusted-tag">Untrusted device text</div>
                     <div className="port-list" style={{ marginTop: 4 }}>
@@ -166,9 +220,14 @@ export function DeviceDetailDrawer({
                       <div key={finding.id} className="list-card">
                         <div className="list-card-header">
                           <strong>{finding.title}</strong>
-                          <span className={`badge badge-${finding.severity}`}>
-                            {finding.severity} · +{finding.points}
-                          </span>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            {finding.cveId && (
+                              <span className="port-pill risky">{finding.cveId}</span>
+                            )}
+                            <span className={`badge badge-${finding.severity}`}>
+                              {finding.severity} · +{finding.points}
+                            </span>
+                          </div>
                         </div>
                         <p style={{ margin: '4px 0', color: 'var(--ink-secondary)', fontSize: 13 }}>
                           {finding.detail}
@@ -178,7 +237,7 @@ export function DeviceDetailDrawer({
                         </p>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span className="badge badge-neutral">
-                            {finding.status} · by {finding.createdBy}
+                            {finding.status} · by {finding.createdBy === 'agent' ? 'AI agent' : 'rule'}
                           </span>
                           {isAdmin && finding.status === 'open' && (
                             <div style={{ display: 'flex', gap: 6 }}>
@@ -206,6 +265,36 @@ export function DeviceDetailDrawer({
                   </div>
                 )}
               </section>
+
+              {detail.agentRuns?.length > 0 && (
+                <section>
+                  <h3 className="section-title">
+                    AI Investigation Traces ({detail.agentRuns.length})
+                  </h3>
+                  <div className="item-list">
+                    {detail.agentRuns.map((run) => (
+                      <div key={run.id} className="list-card">
+                        <div className="list-card-header">
+                          <span style={{ fontWeight: 600, fontSize: 13 }}>
+                            Run #{run.id} · {run.steps} steps · {run.tokens} tokens
+                          </span>
+                          <span className="badge badge-neutral">{run.outcome}</span>
+                        </div>
+                        <div className="port-list" style={{ marginTop: 6 }}>
+                          {run.toolCalls?.map((tc, idx) => (
+                            <span
+                              key={idx}
+                              className={`port-pill ${tc.ok === false ? 'risky' : ''}`}
+                            >
+                              {tc.tool || tc.event || 'step'}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               <section>
                 <h3 className="section-title">Scan History ({detail.observations.length})</h3>

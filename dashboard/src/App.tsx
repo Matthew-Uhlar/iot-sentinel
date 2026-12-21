@@ -164,6 +164,12 @@ export default function App() {
     es.addEventListener('alert_acknowledged', () => {
       void refreshAll();
     });
+    es.addEventListener('agent_run_completed', () => {
+      void refreshAll();
+      if (selectedDeviceId !== null) {
+        void loadDetail(selectedDeviceId);
+      }
+    });
     es.onerror = () => {
       setLiveConnected(false);
     };

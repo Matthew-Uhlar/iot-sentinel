@@ -81,6 +81,43 @@ public final class ApiDtos {
             String acknowledgedBy
     ) {}
 
+    public record ActionDto(
+            Long id,
+            Long deviceId,
+            String deviceIp,
+            String deviceHostname,
+            String kind,
+            String reason,
+            String requestedBy,
+            String approvedBy,
+            String status,
+            JsonNode result,
+            Instant createdAt,
+            Instant updatedAt
+    ) {}
+
+    public record AgentRunDto(
+            Long id,
+            Long deviceId,
+            String deviceIp,
+            String deviceHostname,
+            Instant startedAt,
+            Instant finishedAt,
+            int steps,
+            JsonNode toolCalls,
+            int tokens,
+            String outcome
+    ) {}
+
+    public record AgentBudgetDto(
+            String provider,
+            long tokensUsedToday,
+            int dailyTokenBudget,
+            long tokensRemaining,
+            int maxStepsPerRun,
+            int maxTokensPerRun
+    ) {}
+
     public record DeviceDetailDto(
             Long id,
             String mac,
@@ -100,7 +137,9 @@ public final class ApiDtos {
             JsonNode softwareHints,
             List<ObservationDto> observations,
             List<FindingDto> findings,
-            List<AlertDto> alerts
+            List<AlertDto> alerts,
+            List<ActionDto> proposedActions,
+            List<AgentRunDto> agentRuns
     ) {}
 
     public record ScanSummaryDto(

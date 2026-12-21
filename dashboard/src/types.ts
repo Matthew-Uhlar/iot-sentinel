@@ -96,6 +96,44 @@ export interface AlertItem {
   acknowledgedBy: string | null;
 }
 
+export interface ActionItem {
+  id: number;
+  deviceId: number;
+  deviceIp: string;
+  deviceHostname: string | null;
+  kind: 'isolate' | 'block' | 'monitor' | string;
+  reason: string;
+  requestedBy: string;
+  approvedBy: string | null;
+  status: string;
+  result: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentTraceEntry {
+  step: number;
+  tool?: string;
+  event?: string;
+  ok?: boolean;
+  error?: string;
+  summary?: string;
+  at?: string;
+}
+
+export interface AgentRun {
+  id: number;
+  deviceId: number | null;
+  deviceIp: string | null;
+  deviceHostname: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  steps: number;
+  toolCalls: AgentTraceEntry[];
+  tokens: number;
+  outcome: string;
+}
+
 export interface DeviceDetail {
   id: number;
   mac: string | null;
@@ -116,6 +154,8 @@ export interface DeviceDetail {
   observations: Observation[];
   findings: Finding[];
   alerts: AlertItem[];
+  proposedActions: ActionItem[];
+  agentRuns: AgentRun[];
 }
 
 export interface ScanSummary {

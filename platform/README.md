@@ -1,16 +1,18 @@
 # Platform Services (`platform/`)
 
-*Status: Phase 3 implemented and verified with JUnit 5, Mockito and PostgreSQL 16 Testcontainers tests. Azure Service Bus ingestion (Phase 5), AI investigation service (Phase 6) and approval-gated isolation (Phase 7) are planned next.*
+*Status: Phases 3, 5 (code ready) and 6 (guardrailed AI investigation agent) implemented and verified with 25 JUnit 5, Mockito and PostgreSQL 16 Testcontainers tests. Approval-gated isolation (Phase 7) is next.*
 
 ## Language and frameworks used (and why)
 
 - **Java 21 and Spring Boot 3.3.5 (Maven):** Provides strong typing, Java 21 `record` DTOs, layered `controller` / `service` / `repository` architecture and production-ready security and observability.
-- **PostgreSQL 16 and Flyway (`V1__initial_schema.sql`):** Versioned migrations create all eight core tables (`device`, `scan`, `observation`, `finding`, `alert`, `action`, `agent_run` and `audit_log`) with `JSONB` columns for scan metadata and evidence. Hibernate runs in `ddl-auto: validate` mode so entity mappings never drift from SQL migrations.
-- **Spring Security and `jjwt` 0.12.6:** Stateless HS256 JWT authentication with `ADMIN` and `VIEWER` roles for the dashboard plus constant-time `X-Agent-Token` authentication (`AgentTokenFilter`) for `POST /api/scans`.
-- **Platform `SubnetGuardService`:** Independently enforces RFC 1918 private CIDR rules and `ALLOWED_SUBNET` on every incoming scan report and device IP so both the agent and platform enforce the scope boundary.
-- **Springdoc OpenAPI (`swagger-ui`):** Interactive API explorer at `http://localhost:8080/swagger-ui.html`.
-- **Server-Sent Events (`LiveEventService`):** Streams `scan_ingested` and `alert_acknowledged` updates over `/api/events/stream` to connected React dashboards.
-- **JUnit 5, Mockito and Testcontainers (`postgres:16-alpine`):** Tests unit logic, Flyway migrations, idempotent scan ingestion, subnet rejection, RBAC authorization and audit logging against a real PostgreSQL 16 container.
+- **PostgreSQL 16 and Flyway (`V1__initial_schema.sql`):** Versioned migrations create all eight core tables (`device`, `scan`, `observation`, `finding`, `alert`, `action`, `agent_run` and `audit_log`) with `JSONB` columns for scan metadata, evidence and AI trace logs. Hibernate runs in `ddl-auto: validate` mode so entity mappings never drift from SQL migrations.
+- **Spring Security, `jjwt` 0.12.6 and OAuth2 Resource Server:** Supports stateless HS256 JWT (`ADMIN` and `VIEWER` roles) locally and Microsoft Entra ID OAuth2 (`AUTH_MODE=entra`) in Azure, plus constant-time `X-Agent-Token` authentication (`AgentTokenFilter`) for `POST /api/scans`.
+- **Azure Service Bus (`azure-messaging-servicebus` + `azure-identity`):** Consumes `scan-reports` over AMQP-over-WebSockets (port 443) via Managed Identity with manual settlement, idempotent deduplication and dead-lettering for invalid or out-of-subnet messages.
+- **Guardrailed AI Investigation Agent (`ai/`):**
+  - Provider-agnostic `LlmClient` interface supporting `mock` (offline deterministic tool-using agent), `anthropic` (Claude Messages API) and `azure-openai`.
+  - Eight allow-listed read-only and proposal-only tools (`AgentToolExecutor`): `list_devices`, `get_device`, `get_scan_history`, `lookup_cves` (cached/rate-limited `NvdCveClient`), `request_safe_check` (subnet-locked), `get_vendor_advisory` (allow-listed URLs only), `submit_finding` (strict schema validation with retry-once -> `needs_review`) and `propose_action` (pending approval only).
+  - Prompt-injection defense wrapping all device-supplied strings in `[UNTRUSTED_DEVICE_DATA]` envelopes, daily/per-run token budgets and full trace persistence in `agent_run`.
+- **JUnit 5, Mockito and Testcontainers (`postgres:16-alpine`):** Includes unit tests, full PostgreSQL 16 integration tests, guardrail tests and the 18-device Phase 6 evaluation suite (`AgentEvaluationTest`).
 
 ## Running tests locally
 
