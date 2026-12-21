@@ -1,0 +1,64 @@
+# Secrets and local environment configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# Local network scan outputs and logs (never commit real home network data)
+scans/
+logs/
+*.log
+*.pcap
+*.pcapng
+
+# Infrastructure state and variable files
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform/
+.terraform.lock.hcl
+
+# Python (home agent)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Java / Spring Boot (platform)
+target/
+build/
+.gradle/
+*.jar
+*.war
+*.ear
+!platform/**/gradle/wrapper/gradle-wrapper.jar
+
+# Node / React (dashboard)
+node_modules/
+dashboard/dist/
+.vite/
+coverage/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
