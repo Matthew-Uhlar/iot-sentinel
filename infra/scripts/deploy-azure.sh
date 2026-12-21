@@ -88,9 +88,12 @@ az deployment group create \
 ACR_SERVER="$(az deployment group show -g "$RESOURCE_GROUP" -n "$STEP1_NAME" --only-show-errors --query properties.outputs.acrLoginServer.value -o tsv)"
 ACR_NAME="${ACR_SERVER%%.*}"
 
-echo "Step 2/3: Building and pushing container images in ACR ($ACR_NAME)..."
-az acr build --registry "$ACR_NAME" --image iot-sentinel-platform:latest "$REPO_ROOT/platform"
-az acr build --registry "$ACR_NAME" --image iot-sentinel-dashboard:latest "$REPO_ROOT/dashboard"
+echo "Step 2/3: Building and pushing container images to ACR ($ACR_NAME) using local Docker..."
+az acr login --name "$ACR_NAME" --only-show-errors
+docker build --platform linux/amd64 -t "${ACR_SERVER}/iot-sentinel-platform:latest" "$REPO_ROOT/platform"
+docker push "${ACR_SERVER}/iot-sentinel-platform:latest"
+docker build --platform linux/amd64 -t "${ACR_SERVER}/iot-sentinel-dashboard:latest" "$REPO_ROOT/dashboard"
+docker push "${ACR_SERVER}/iot-sentinel-dashboard:latest"
 
 echo "Step 3/3: Switching Container Apps to IoT Sentinel images..."
 az deployment group create \

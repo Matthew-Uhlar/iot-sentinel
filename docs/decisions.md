@@ -196,3 +196,8 @@ This living document records every major language, framework, security and archi
 - **Decision:** Set `environmentMode: 'WorkloadProfiles'` with a serverless `Consumption` workload profile on `Microsoft.App/managedEnvironments@2026-07-01` and `workloadProfileName: 'Consumption'` on both Container Apps. Use `@secure()` bootstrap secret values during Step 1/3 while ACR images build, then switch to User-Assigned Managed Identity Key Vault secret references (`keyVaultUrl`) in Step 3/3.
 - **Why:** Azure now defaults new Container Apps environments without workload profiles to Express mode, which disallows Key Vault secret references, internal service discovery and sidecar containers. Pinning `WorkloadProfiles` with the `Consumption` profile keeps identical serverless per-second pricing while restoring full Key Vault secret references, private app-to-app HTTPS ingress and multi-container pods.
 
+### D42: Local Docker build (`--platform linux/amd64`) + `az acr login` push instead of ACR Tasks
+- **Decision:** Build the `platform` and `dashboard` images locally with Docker (`--platform linux/amd64`) and push them to ACR using Entra-authenticated `az acr login` (keeping ACR `adminUserEnabled: false`) instead of `az acr build`.
+- **Why:** Azure for Students blocks server-side ACR Tasks (`TasksOperationsNotAllowed`). Building locally avoids that restriction, costs zero ACR build compute, reuses local Maven and Vite Docker layer caches and preserves keyless Entra authentication to the registry.
+
+

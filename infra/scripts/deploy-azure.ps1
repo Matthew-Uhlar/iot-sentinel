@@ -130,12 +130,27 @@ $outputs = ($deployJson | ConvertFrom-Json).properties.outputs
 $acrServer = $outputs.acrLoginServer.value
 $acrName = $acrServer.Split(".")[0]
 
-Write-Host "Step 2/3: Building and pushing container images in ACR ($acrName)..." -ForegroundColor Cyan
+Write-Host "Step 2/3: Building and pushing container images to ACR ($acrName) using local Docker..." -ForegroundColor Cyan
+docker info --format "{{.ServerVersion}}" *> $null
+if ($LASTEXITCODE -ne 0) {
+    throw "Docker Desktop is not running. Start Docker Desktop, wait until it is ready, then re-run this script."
+}
+az acr login --name $acrName --only-show-errors
+if ($LASTEXITCODE -ne 0) { throw "Failed to authenticate Docker to ACR ($acrName)." }
+
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
-az acr build --registry $acrName --image "iot-sentinel-platform:latest" (Join-Path $repoRoot "platform")
-if ($LASTEXITCODE -ne 0) { throw "Failed to build iot-sentinel-platform image in ACR." }
-az acr build --registry $acrName --image "iot-sentinel-dashboard:latest" (Join-Path $repoRoot "dashboard")
-if ($LASTEXITCODE -ne 0) { throw "Failed to build iot-sentinel-dashboard image in ACR." }
+$platformImageTag = "$acrServer/iot-sentinel-platform:latest"
+$dashboardImageTag = "$acrServer/iot-sentinel-dashboard:latest"
+
+docker build --platform linux/amd64 -t $platformImageTag (Join-Path $repoRoot "platform")
+if ($LASTEXITCODE -ne 0) { throw "Failed to build iot-sentinel-platform Docker image." }
+docker push $platformImageTag
+if ($LASTEXITCODE -ne 0) { throw "Failed to push iot-sentinel-platform image to ACR." }
+
+docker build --platform linux/amd64 -t $dashboardImageTag (Join-Path $repoRoot "dashboard")
+if ($LASTEXITCODE -ne 0) { throw "Failed to build iot-sentinel-dashboard Docker image." }
+docker push $dashboardImageTag
+if ($LASTEXITCODE -ne 0) { throw "Failed to push iot-sentinel-dashboard image to ACR." }
 
 Write-Host "Step 3/3: Switching Container Apps from bootstrap placeholder to IoT Sentinel images..." -ForegroundColor Cyan
 $finalJson = az deployment group create `
