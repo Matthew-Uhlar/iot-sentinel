@@ -46,13 +46,13 @@ $pgPasswordPlain = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
     [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pgPassword)
 )
 
-# Generate strong random secrets for Key Vault
+# Generate strong random secrets for Key Vault (compatible with Windows PowerShell 5.1 and 7+)
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 $bytes = New-Object byte[] 32
 $rng.GetBytes($bytes)
-$agentToken = [Convert]::ToHexString($bytes).ToLower()
+$agentToken = [BitConverter]::ToString($bytes).Replace("-", "").ToLower()
 $rng.GetBytes($bytes)
-$jwtSecret = [Convert]::ToHexString($bytes).ToLower()
+$jwtSecret = [BitConverter]::ToString($bytes).Replace("-", "").ToLower()
 
 $authMode = if ($Environment -eq "private" -and $EntraTenantId -ne "") { "entra" } else { "local" }
 
