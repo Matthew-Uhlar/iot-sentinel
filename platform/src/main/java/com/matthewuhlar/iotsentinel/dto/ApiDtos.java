@@ -162,6 +162,7 @@ public final class ApiDtos {
             long lowRiskDevices,
             long openFindings,
             long unacknowledgedAlerts,
+            long pendingActions,
             ScanSummaryDto latestScan,
             Map<String, Long> devicesByType
     ) {}
@@ -176,6 +177,36 @@ public final class ApiDtos {
             @NotBlank
             @Pattern(regexp = "open|acknowledged|resolved|false_positive", message = "Status must be open, acknowledged, resolved or false_positive")
             String status
+    ) {}
+
+    public record ProposeActionRequest(
+            @jakarta.validation.constraints.NotNull(message = "deviceId is required")
+            Long deviceId,
+            @NotBlank
+            @Pattern(regexp = "isolate|block|monitor", message = "kind must be isolate, block or monitor")
+            String kind,
+            @NotBlank
+            @jakarta.validation.constraints.Size(min = 10, max = 1000, message = "reason must be 10 to 1000 characters")
+            String reason
+    ) {}
+
+    public record ActionDecisionRequest(
+            @jakarta.validation.constraints.Size(max = 500, message = "note must be at most 500 characters")
+            String note
+    ) {}
+
+    public record ActionResultRequest(
+            @NotBlank
+            @Pattern(regexp = "apply|undo", message = "operation must be apply or undo")
+            String operation,
+            boolean success,
+            @NotBlank
+            @jakarta.validation.constraints.Size(max = 64)
+            String enforcer,
+            @NotBlank
+            @jakarta.validation.constraints.Size(max = 1000)
+            String summary,
+            Map<String, Object> details
     ) {}
 
     public record ApiErrorResponse(

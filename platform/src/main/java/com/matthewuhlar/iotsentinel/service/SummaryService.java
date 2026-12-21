@@ -4,6 +4,7 @@ import com.matthewuhlar.iotsentinel.dto.ApiDtos.DashboardSummaryDto;
 import com.matthewuhlar.iotsentinel.dto.ApiDtos.ScanSummaryDto;
 import com.matthewuhlar.iotsentinel.entity.DeviceEntity;
 import com.matthewuhlar.iotsentinel.entity.ScanEntity;
+import com.matthewuhlar.iotsentinel.repository.ActionRepository;
 import com.matthewuhlar.iotsentinel.repository.AlertRepository;
 import com.matthewuhlar.iotsentinel.repository.DeviceRepository;
 import com.matthewuhlar.iotsentinel.repository.FindingRepository;
@@ -24,17 +25,20 @@ public class SummaryService {
     private final DeviceRepository deviceRepository;
     private final FindingRepository findingRepository;
     private final AlertRepository alertRepository;
+    private final ActionRepository actionRepository;
     private final ScanRepository scanRepository;
 
     public SummaryService(
             DeviceRepository deviceRepository,
             FindingRepository findingRepository,
             AlertRepository alertRepository,
+            ActionRepository actionRepository,
             ScanRepository scanRepository
     ) {
         this.deviceRepository = deviceRepository;
         this.findingRepository = findingRepository;
         this.alertRepository = alertRepository;
+        this.actionRepository = actionRepository;
         this.scanRepository = scanRepository;
     }
 
@@ -46,6 +50,7 @@ public class SummaryService {
         long low = deviceRepository.countByRiskLevel("low");
         long openFindings = findingRepository.countByStatus("open");
         long unacknowledgedAlerts = alertRepository.countByAcknowledgedFalse();
+        long pendingActions = actionRepository.countByStatus("pending");
 
         ScanSummaryDto latestScan = scanRepository.findTopByOrderByFinishedAtDesc()
                 .map(this::toScanSummary)
@@ -65,6 +70,7 @@ public class SummaryService {
                 low,
                 openFindings,
                 unacknowledgedAlerts,
+                pendingActions,
                 latestScan,
                 byType
         );

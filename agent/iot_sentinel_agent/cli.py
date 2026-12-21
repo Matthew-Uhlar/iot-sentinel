@@ -12,8 +12,13 @@ from pathlib import Path
 import requests
 from pydantic import ValidationError
 
+from iot_sentinel_agent.command_consumer import (
+    CommandConsumerError,
+    run_command_consumer,
+)
 from iot_sentinel_agent.config import load_config
 from iot_sentinel_agent.demo import generate_demo_scan
+from iot_sentinel_agent.enforcers import create_enforcer
 from iot_sentinel_agent.oui import OuiLookup
 from iot_sentinel_agent.scanner import NetworkScanner, load_baseline_identities
 from iot_sentinel_agent.servicebus_publisher import (
@@ -140,6 +145,30 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print single-line compact JSON instead of pretty-printed JSON.",
     )
+    parser.add_argument(
+        "--listen-commands",
+        action="store_true",
+        help=(
+            "Listen on the Azure Service Bus 'commands' queue for human-approved "
+            "apply/undo isolation commands and execute via --enforcer."
+        ),
+    )
+    parser.add_argument(
+        "--enforcer",
+        choices=("simulated", "pihole", "alert_only"),
+        default=None,
+        help="Phase 7 enforcement adapter (default: ENFORCER_MODE env var or 'simulated').",
+    )
+    parser.add_argument(
+        "--command-queue",
+        help="Azure Service Bus command queue name (default: AZURE_SERVICEBUS_COMMAND_QUEUE or 'commands').",
+    )
+    parser.add_argument(
+        "--max-commands",
+        type=int,
+        default=0,
+        help="Stop listening after processing N commands (0 = keep listening until idle timeout).",
+    )
     return parser
 
 
@@ -185,6 +214,41 @@ def main(argv: list[str] | None = None) -> int:
     except (SubnetViolationError, ValidationError, ValueError, OSError) as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
+
+    if args.listen_commands:
+        enforcer_mode = args.enforcer or os.getenv(
+            "ENFORCER_MODE", "simulated" if config.demo_mode else "alert_only"
+        )
+        try:
+            enforcer = create_enforcer(
+                enforcer_mode,
+                config.build_subnet_guard(),
+                state_file=config.scan_output_dir / "simulated-enforcer-state.json",
+            )
+            sb_conn = os.getenv("AZURE_SERVICEBUS_COMMANDS_CONNECTION_STRING") or os.getenv(
+                "AZURE_SERVICEBUS_CONNECTION_STRING", ""
+            )
+            queue_name = args.command_queue or os.getenv(
+                "AZURE_SERVICEBUS_COMMAND_QUEUE", "commands"
+            )
+            api_url = args.api_url or os.getenv("PLATFORM_API_URL", "")
+            api_token = args.api_token or os.getenv("AGENT_API_TOKEN", "")
+            count = run_command_consumer(
+                connection_string=sb_conn,
+                queue_name=queue_name,
+                enforcer=enforcer,
+                api_url=api_url or None,
+                api_token=api_token or None,
+                max_commands=args.max_commands,
+            )
+            print(
+                f"Processed {count} approved command(s) using '{enforcer.name}' enforcer.",
+                file=sys.stderr,
+            )
+            return 0
+        except (CommandConsumerError, ValueError) as exc:
+            print(f"Command consumer error: {exc}", file=sys.stderr)
+            return 3
 
     reports = []
     if config.demo_mode:

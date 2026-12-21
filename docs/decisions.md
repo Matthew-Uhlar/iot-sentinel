@@ -200,4 +200,25 @@ This living document records every major language, framework, security and archi
 - **Decision:** Build the `platform` and `dashboard` images locally with Docker (`--platform linux/amd64`) and push them to ACR using Entra-authenticated `az acr login` (keeping ACR `adminUserEnabled: false`) instead of `az acr build`.
 - **Why:** Azure for Students blocks server-side ACR Tasks (`TasksOperationsNotAllowed`). Building locally avoids that restriction, costs zero ACR build compute, reuses local Maven and Vite Docker layer caches and preserves keyless Entra authentication to the registry.
 
+### D43: Nginx HTTP/1.1 internal proxy with stripped `Origin` header for Azure Container Apps
+- **Decision:** Configure `proxy_http_version 1.1;` and `proxy_set_header Origin "";` in `dashboard/nginx.conf` for both `/api/` and `/api/events/stream`.
+- **Why:** Nginx defaults to HTTP/1.0 on proxied requests, which Azure Container Apps' Envoy ingress rejects with `426 Upgrade Required`. Stripping `Origin` on the same-origin internal reverse proxy prevents Spring Security from treating proxied `POST` calls as cross-origin when `Host` is rewritten to the internal platform FQDN.
+
+---
+
+## Phase 7: Approval-Gated Isolation & Pluggable Enforcers
+
+### D44: Strict human-admin approval state machine with one-click undo (`ActionService` & `ActionController`)
+- **Decision:** Enforce an explicit lifecycle (`pending` -> `completed` or `dispatched` -> `reverted`, or `pending` -> `rejected`) behind `ROLE_ADMIN`-only endpoints (`/api/actions/{id}/approve`, `/reject`, `/undo`). `ROLE_VIEWER` and `ROLE_AGENT` tokens receive `403 Forbidden` on every decision route; `ROLE_AGENT` is restricted strictly to scan upload and `/api/actions/{id}/result` callbacks. Every transition re-validates `ALLOWED_SUBNET` and appends to `audit_log`.
+- **Why:** Guarantees that neither the AI agent nor the home agent can ever self-approve or execute a network change autonomously, while giving human operators a safe one-click undo path if isolation disrupts a needed device.
+
+### D45: Demo Mode simulated enforcement vs Live Service Bus command dispatch
+- **Decision:** When the latest scan is in `demo_mode` (or Service Bus is disabled locally), approving or undoing an action executes immediately through the platform's simulated mode, updating `device.status` (`isolated` <-> `flagged`/`active`) and broadcasting SSE `action_updated`. On real private deployments with Service Bus enabled, approval dispatches a structured `apply` or `undo` command to the `commands` queue for the local home agent.
+- **Why:** Lets anyone test the full Approve, Isolate and One-Click Undo workflow live on the public Azure Demo dashboard with zero real LAN impact while exercising the real asynchronous Azure Service Bus command pipeline for private home deployments.
+
+### D46: Pluggable Python `DeviceEnforcer` interface (`simulated`, `pihole` and `alert_only`) + Listen-only SAS rule
+- **Decision:** Build an abstract `DeviceEnforcer` base class in `agent/iot_sentinel_agent/enforcers/` that enforces `SubnetGuard.assert_ip_allowed()` before every `apply` and `undo` call, with three adapters: `SimulatedEnforcer`, `PiholeEnforcer` (Pi-hole v6 REST API group isolation) and `AlertOnlyEnforcer` (tailored manual pause/unpause checklist for Spectrum WiFi 7 routers that expose no local LAN API). Pair it with a least-privilege `HomeAgentListenOnly` SAS policy on the Service Bus `commands` queue and dead-lettering for invalid or out-of-subnet commands.
+- **Why:** Works cleanly on Matthew's real Spectrum WiFi 7 home router today without faking router APIs, offers drop-in automated DNS blocking if a Raspberry Pi + Pi-hole is added later and upholds least privilege on every cloud queue credential.
+
+
 

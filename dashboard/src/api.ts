@@ -164,3 +164,62 @@ export async function investigateHighRisk(token: string, minRiskScore = 20): Pro
     method: 'POST',
   });
 }
+
+export async function fetchActions(
+  token: string,
+  params: { status?: string; page?: number; size?: number }
+): Promise<PageResponse<import('./types').ActionItem>> {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set('status', params.status);
+  qs.set('page', String(params.page ?? 0));
+  qs.set('size', String(params.size ?? 25));
+  return requestJson<PageResponse<import('./types').ActionItem>>(
+    `/api/actions?${qs.toString()}`,
+    token
+  );
+}
+
+export async function proposeAction(
+  token: string,
+  deviceId: number,
+  kind: 'isolate' | 'block' | 'monitor',
+  reason: string
+): Promise<import('./types').ActionItem> {
+  return requestJson<import('./types').ActionItem>('/api/actions', token, {
+    method: 'POST',
+    body: JSON.stringify({ deviceId, kind, reason }),
+  });
+}
+
+export async function approveAction(
+  token: string,
+  id: number,
+  note?: string
+): Promise<import('./types').ActionItem> {
+  return requestJson<import('./types').ActionItem>(`/api/actions/${id}/approve`, token, {
+    method: 'POST',
+    body: JSON.stringify({ note: note ?? '' }),
+  });
+}
+
+export async function rejectAction(
+  token: string,
+  id: number,
+  note?: string
+): Promise<import('./types').ActionItem> {
+  return requestJson<import('./types').ActionItem>(`/api/actions/${id}/reject`, token, {
+    method: 'POST',
+    body: JSON.stringify({ note: note ?? '' }),
+  });
+}
+
+export async function undoAction(
+  token: string,
+  id: number,
+  note?: string
+): Promise<import('./types').ActionItem> {
+  return requestJson<import('./types').ActionItem>(`/api/actions/${id}/undo`, token, {
+    method: 'POST',
+    body: JSON.stringify({ note: note ?? '' }),
+  });
+}

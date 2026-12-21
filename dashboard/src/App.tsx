@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  fetchActions,
   fetchAlerts,
   fetchDeviceDetail,
   fetchDevices,
@@ -8,6 +9,7 @@ import {
   loadSession,
   saveSession,
 } from './api';
+import { ActionsPanel } from './components/ActionsPanel';
 import { AlertsPanel } from './components/AlertsPanel';
 import { DeviceDetailDrawer } from './components/DeviceDetailDrawer';
 import { DeviceTable } from './components/DeviceTable';
@@ -15,6 +17,7 @@ import { FindingsPanel } from './components/FindingsPanel';
 import { LoginView } from './components/LoginView';
 import { SummaryStrip } from './components/SummaryStrip';
 import type {
+  ActionItem,
   AlertItem,
   DashboardSummary,
   DeviceDetail,
@@ -24,7 +27,7 @@ import type {
   UserSession,
 } from './types';
 
-type ActiveTab = 'devices' | 'findings' | 'alerts';
+type ActiveTab = 'devices' | 'findings' | 'alerts' | 'actions';
 
 export default function App() {
   const [session, setSession] = useState<UserSession | null>(() => loadSession());
@@ -53,6 +56,11 @@ export default function App() {
   const [onlyUnreadAlerts, setOnlyUnreadAlerts] = useState(false);
   const [alertPageNum, setAlertPageNum] = useState(0);
 
+  // Actions state (Phase 7 approval queue)
+  const [actionsPage, setActionsPage] = useState<PageResponse<ActionItem> | null>(null);
+  const [actionStatusFilter, setActionStatusFilter] = useState('');
+  const [actionPageNum, setActionPageNum] = useState(0);
+
   // Device detail drawer
   const [selectedDeviceId, setSelectedDeviceId] = useState<number | null>(null);
   const [deviceDetail, setDeviceDetail] = useState<DeviceDetail | null>(null);
@@ -68,6 +76,7 @@ export default function App() {
     setSession(null);
     setSummary(null);
     setDevicesPage(null);
+    setActionsPage(null);
     setSelectedDeviceId(null);
     setDeviceDetail(null);
   };
@@ -77,7 +86,7 @@ export default function App() {
     setRefreshing(true);
     setError(null);
     try {
-      const [sumData, devData, findData, alertData] = await Promise.all([
+      const [sumData, devData, findData, alertData, actData] = await Promise.all([
         fetchSummary(session.token),
         fetchDevices(session.token, {
           search: search.trim() || undefined,
@@ -97,11 +106,17 @@ export default function App() {
           page: alertPageNum,
           size: 25,
         }),
+        fetchActions(session.token, {
+          status: actionStatusFilter || undefined,
+          page: actionPageNum,
+          size: 25,
+        }),
       ]);
       setSummary(sumData);
       setDevicesPage(devData);
       setFindingsPage(findData);
       setAlertsPage(alertData);
+      setActionsPage(actData);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load dashboard data.';
       setError(msg);
@@ -122,6 +137,8 @@ export default function App() {
     findingPageNum,
     onlyUnreadAlerts,
     alertPageNum,
+    actionStatusFilter,
+    actionPageNum,
   ]);
 
   const loadDetail = useCallback(
@@ -170,6 +187,12 @@ export default function App() {
         void loadDetail(selectedDeviceId);
       }
     });
+    es.addEventListener('action_updated', () => {
+      void refreshAll();
+      if (selectedDeviceId !== null) {
+        void loadDetail(selectedDeviceId);
+      }
+    });
     es.onerror = () => {
       setLiveConnected(false);
     };
@@ -190,6 +213,7 @@ export default function App() {
 
   const isAdmin = session.role === 'ADMIN';
   const unreadCount = summary?.unacknowledgedAlerts ?? 0;
+  const pendingActionsCount = summary?.pendingActions ?? 0;
 
   return (
     <>
@@ -229,6 +253,15 @@ export default function App() {
               Alerts
               {unreadCount > 0 && <span className="count-chip">{unreadCount}</span>}
             </button>
+            <button
+              id="tab-actions"
+              type="button"
+              className={`nav-tab ${activeTab === 'actions' ? 'active' : ''}`}
+              onClick={() => setActiveTab('actions')}
+            >
+              Actions
+              {pendingActionsCount > 0 && <span className="count-chip">{pendingActionsCount}</span>}
+            </button>
           </nav>
 
           <div className="topbar-right">
@@ -259,10 +292,14 @@ export default function App() {
                 ? 'Device Inventory'
                 : activeTab === 'findings'
                   ? 'Security Findings'
-                  : 'Alerts Feed'}
+                  : activeTab === 'alerts'
+                    ? 'Alerts Feed'
+                    : 'Approval-Gated Actions'}
             </h1>
             <p>
-              Read-only local LAN visibility, deterministic risk scoring and change monitoring.
+              {activeTab === 'actions'
+                ? 'Human-in-the-loop isolation proposals with explicit admin approval and one-click undo.'
+                : 'Read-only local LAN visibility, deterministic risk scoring and change monitoring.'}
             </p>
           </div>
         </div>
@@ -334,6 +371,22 @@ export default function App() {
               setAlertPageNum(0);
             }}
             onPageChange={setAlertPageNum}
+            onSelectDevice={(id) => void loadDetail(id)}
+            onMutated={() => void refreshAll()}
+          />
+        )}
+
+        {activeTab === 'actions' && (
+          <ActionsPanel
+            page={actionsPage}
+            statusFilter={actionStatusFilter}
+            isAdmin={isAdmin}
+            token={session.token}
+            onStatusFilterChange={(v) => {
+              setActionStatusFilter(v);
+              setActionPageNum(0);
+            }}
+            onPageChange={setActionPageNum}
             onSelectDevice={(id) => void loadDetail(id)}
             onMutated={() => void refreshAll()}
           />

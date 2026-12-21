@@ -178,6 +178,7 @@ export interface DashboardSummary {
   lowRiskDevices: number;
   openFindings: number;
   unacknowledgedAlerts: number;
+  pendingActions?: number;
   latestScan: ScanSummary | null;
   devicesByType: Record<string, number>;
 }

@@ -15,4 +15,8 @@ public interface ActionRepository extends JpaRepository<ActionEntity, Long> {
     Optional<ActionEntity> findFirstByDeviceIdAndKindAndStatus(Long deviceId, String kind, String status);
 
     Page<ActionEntity> findByStatusOrderByCreatedAtDesc(String status, Pageable pageable);
+
+    Page<ActionEntity> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+    long countByStatus(String status);
 }

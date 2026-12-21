@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { investigateDevice, updateDeviceStatus, updateFindingStatus } from '../api';
+import {
+  approveAction,
+  investigateDevice,
+  proposeAction,
+  rejectAction,
+  undoAction,
+  updateDeviceStatus,
+  updateFindingStatus,
+} from '../api';
 import type { DeviceDetail } from '../types';
 
 interface DeviceDetailDrawerProps {
@@ -68,6 +76,37 @@ export function DeviceDetailDrawer({
     }
   }
 
+  async function handleProposeIsolation() {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const reason =
+        detail.findings.length > 0
+          ? `Proposed isolation due to risk score ${detail.riskScore} (${detail.findings[0].title}).`
+          : `Manual isolation requested for ${detail.hostname || detail.ip} pending review.`;
+      await proposeAction(token, detail.id, 'isolate', reason);
+      onMutated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to propose isolation.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleActionOperation(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      onMutated();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Action update failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="drawer-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
       <aside className="drawer" onClick={(e) => e.stopPropagation()}>
@@ -80,17 +119,30 @@ export function DeviceDetailDrawer({
               </div>
             )}
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {detail && isAdmin && (
-              <button
-                id="investigate-device-btn"
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={investigating}
-                onClick={() => void handleInvestigate()}
-              >
-                {investigating ? 'Investigating...' : 'Investigate with AI'}
-              </button>
+              <>
+                <button
+                  id="investigate-device-btn"
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={investigating || busy}
+                  onClick={() => void handleInvestigate()}
+                >
+                  {investigating ? 'Investigating...' : 'Investigate with AI'}
+                </button>
+                {detail.status !== 'isolated' && (
+                  <button
+                    id="propose-isolation-btn"
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={busy || investigating}
+                    onClick={() => void handleProposeIsolation()}
+                  >
+                    Propose Isolation
+                  </button>
+                )}
+              </>
             )}
             <button id="close-drawer-btn" type="button" className="btn btn-sm" onClick={onClose}>
               Close
@@ -160,25 +212,106 @@ export function DeviceDetailDrawer({
               {detail.proposedActions?.length > 0 && (
                 <section>
                   <h3 className="section-title">
-                    Proposed Actions ({detail.proposedActions.length})
+                    Actions &amp; Approvals ({detail.proposedActions.length})
                   </h3>
                   <div className="item-list">
-                    {detail.proposedActions.map((act) => (
-                      <div key={act.id} className="list-card">
-                        <div className="list-card-header">
-                          <strong style={{ textTransform: 'capitalize' }}>
-                            Proposed: {act.kind}
-                          </strong>
-                          <span className="badge badge-medium">{act.status}</span>
+                    {detail.proposedActions.map((act) => {
+                      const summaryText =
+                        typeof act.result?.summary === 'string' ? act.result.summary : null;
+                      const isPending = act.status === 'pending';
+                      const canUndo = act.status === 'completed' || act.status === 'dispatched';
+                      return (
+                        <div key={act.id} className="list-card">
+                          <div className="list-card-header">
+                            <strong style={{ textTransform: 'capitalize' }}>
+                              #{act.id} · {act.kind}
+                            </strong>
+                            <span
+                              className={`badge ${
+                                isPending
+                                  ? 'badge-medium'
+                                  : act.status === 'completed'
+                                    ? 'badge-high'
+                                    : act.status === 'reverted' || act.status === 'rejected'
+                                      ? 'badge-low'
+                                      : 'badge-neutral'
+                              }`}
+                            >
+                              {act.status}
+                            </span>
+                          </div>
+                          <p style={{ margin: '4px 0', color: 'var(--ink-secondary)', fontSize: 13 }}>
+                            {act.reason}
+                          </p>
+                          {summaryText && (
+                            <p style={{ margin: '4px 0', color: 'var(--ink-primary)', fontSize: 12.5 }}>
+                              {summaryText}
+                            </p>
+                          )}
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              flexWrap: 'wrap',
+                              gap: 8,
+                              marginTop: 6,
+                            }}
+                          >
+                            <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                              Requested by {act.requestedBy}
+                              {act.approvedBy ? ` · Reviewed by ${act.approvedBy}` : ''}
+                            </span>
+                            {isAdmin && (
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                {isPending && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void handleActionOperation(() =>
+                                          approveAction(token, act.id)
+                                        )
+                                      }
+                                    >
+                                      Approve &amp; Execute
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void handleActionOperation(() =>
+                                          rejectAction(token, act.id, 'Declined by admin')
+                                        )
+                                      }
+                                    >
+                                      Reject
+                                    </button>
+                                  </>
+                                )}
+                                {canUndo && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void handleActionOperation(() =>
+                                        undoAction(token, act.id, 'One-click undo from device drawer')
+                                      )
+                                    }
+                                  >
+                                    One-Click Undo
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                        <p style={{ margin: '4px 0', color: 'var(--ink-secondary)', fontSize: 13 }}>
-                          {act.reason}
-                        </p>
-                        <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                          Requested by {act.requestedBy} · Requires explicit human approval before execution
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}

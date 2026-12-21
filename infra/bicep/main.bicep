@@ -236,6 +236,15 @@ resource agentSendRule 'Microsoft.ServiceBus/namespaces/queues/authorizationRule
   }
 }
 
+// Revocable least-privilege Listen-only policy for the home agent on commands
+resource agentListenCommandsRule 'Microsoft.ServiceBus/namespaces/queues/authorizationRules@2022-10-01-preview' = {
+  parent: commandsQueue
+  name: 'HomeAgentListenOnly'
+  properties: {
+    rights: ['Listen']
+  }
+}
+
 resource sbReceiverAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(serviceBus.id, managedIdentity.id, roleSbDataReceiver)
   scope: serviceBus
