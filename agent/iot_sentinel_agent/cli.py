@@ -1,8 +1,9 @@
-"""Command-line entry point for the IoT Sentinel home scanner (Phases 1 and 2)."""
+"""Command-line entry point for the IoT Sentinel home scanner (Phases 1 to 3)."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from iot_sentinel_agent.config import load_config
 from iot_sentinel_agent.oui import OuiLookup
 from iot_sentinel_agent.scanner import NetworkScanner, load_baseline_identities
 from iot_sentinel_agent.subnet_guard import SubnetViolationError
+from iot_sentinel_agent.uploader import UploadError, upload_scan_report
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -20,7 +22,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Read-only, subnet-locked home network discovery, fingerprinting and "
             "risk scoring agent. Prints a structured JSON scan report for devices "
-            "inside ALLOWED_SUBNET."
+            "inside ALLOWED_SUBNET and optionally uploads it to the platform API."
         ),
     )
     parser.add_argument(
@@ -67,6 +69,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--oui-file",
         type=Path,
         help="Optional local IEEE oui.csv file to supplement the bundled OUI registry.",
+    )
+    parser.add_argument(
+        "--upload",
+        action="store_true",
+        help="Upload the completed scan report to PLATFORM_API_URL via POST /api/scans.",
+    )
+    parser.add_argument(
+        "--api-url",
+        help="Platform base URL for --upload (overrides PLATFORM_API_URL).",
+    )
+    parser.add_argument(
+        "--api-token",
+        help="Agent authentication token for --upload (overrides AGENT_API_TOKEN).",
     )
     parser.add_argument(
         "--output",
@@ -116,6 +131,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(payload + "\n", encoding="utf-8")
+
+    if args.upload:
+        api_url = args.api_url or os.getenv("PLATFORM_API_URL", "http://localhost:8080")
+        api_token = args.api_token or os.getenv("AGENT_API_TOKEN", "")
+        try:
+            result = upload_scan_report(report, api_url=api_url, agent_token=api_token)
+            print(
+                f"Uploaded scan {result.external_scan_id} to {api_url} "
+                f"(db_id={result.scan_db_id}, devices={result.devices_processed}, "
+                f"alerts={result.alerts_created}, duplicate={result.duplicate}).",
+                file=sys.stderr,
+            )
+        except UploadError as exc:
+            print(f"Upload error: {exc}", file=sys.stderr)
+            return 3
 
     print(payload)
     return 0

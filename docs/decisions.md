@@ -75,3 +75,39 @@ This living document records every major language, framework, security and archi
 ### D15: Stateless baseline comparison via `--baseline` before Phase 3 PostgreSQL persistence
 - **Decision:** Support passing a prior JSON scan file via `--baseline` so Phase 2 can immediately detect and alert on newly appeared devices (`is_new_device` and `ScanAlert`) by comparing stable MAC identities.
 - **Why:** Delivers the full Phase 2 rule set today in the standalone CLI while aligning directly with Phase 3 where PostgreSQL `device.first_seen` takes over baseline tracking automatically.
+
+---
+
+## Phase 3: Java 21 / Spring Boot 3 Platform, PostgreSQL and React Dashboard
+
+### D16: Java 21, Spring Boot 3.3.5 and Maven for `platform/`
+- **Decision:** Build the backend platform in Java 21 with Spring Boot 3.3.5, Spring Web, Spring Data JPA, Spring Security, Jakarta Bean Validation and Springdoc OpenAPI (Swagger UI) using Maven (`platform/pom.xml`).
+- **Why:** Matches your existing portfolio repos (`supportflow-helpdesk` and `ai-project-management-assistant`) and directly demonstrates enterprise Java backend layering (`controller`, `service`, `repository`, `entity`, `dto` and `security`) sought by target employers.
+
+### D17: PostgreSQL 16 with Flyway migrations and JSONB columns
+- **Decision:** Manage schema changes with Flyway (`V1__initial_schema.sql`), enforce `spring.jpa.hibernate.ddl-auto=validate` and store variable scan details (`open_ports`, `services`, `banners`, `evidence`, `fingerprint_reasons`, `software_hints`, `tool_calls` and `details`) in PostgreSQL `JSONB` columns via Hibernate 6 `@JdbcTypeCode(SqlTypes.JSON)`.
+- **Why:** Flyway keeps schema migrations versioned and repeatable across local Docker and Azure PostgreSQL. Setting Hibernate to `validate` catches entity/SQL drift immediately during tests. JSONB avoids brittle table churn for varied device metadata while keeping core inventory, findings, alerts and audit logs strongly relational.
+
+### D18: Dual-layer `ALLOWED_SUBNET` enforcement and idempotent scan ingestion
+- **Decision:** Re-enforce RFC 1918 and `ALLOWED_SUBNET` boundaries in Java (`SubnetGuardService`) before persisting any scan. Also enforce a `UNIQUE` constraint on `scan.external_scan_id` so re-submitting the same `scan_id` returns `200 OK` (`duplicate: true`) without duplicating rows.
+- **Why:** Defense in depth ensures a misconfigured or compromised agent cannot push out-of-scope data into the platform. Idempotency by `external_scan_id` prepares the ingestion service directly for Phase 5 Azure Service Bus at-least-once delivery.
+
+### D19: Role-based Spring Security with local HS256 JWT and constant-time agent token
+- **Decision:** Protect dashboard endpoints with stateless JWTs (`jjwt 0.12.6`) supporting `ADMIN` and `VIEWER` roles. Protect `POST /api/scans` with `AgentTokenFilter` using constant-time `MessageDigest.isEqual` comparison on `X-Agent-Token`.
+- **Why:** Keeps local Phase 3 authentication clean and stateless while matching the role model that Microsoft Entra ID OAuth2 replaces in Phase 5. Constant-time comparison prevents timing side-channel leaks on the agent token.
+
+### D20: Server-Sent Events (SSE) with polling fallback for live dashboard updates
+- **Decision:** Expose `/api/events/stream` via Spring MVC `SseEmitter` (`LiveEventService`) so connected dashboards refresh immediately on `scan_ingested` and `alert_acknowledged` events, paired with a 15-second polling fallback.
+- **Why:** Live updates only flow one way (server to browser). SSE runs over standard HTTP without WebSocket broker overhead, proxies cleanly through Nginx (`proxy_buffering off`) and degrades automatically to polling if a connection drops.
+
+### D21: React 19, TypeScript, Vite and Vanilla CSS for `dashboard/`
+- **Decision:** Build the frontend with React, TypeScript, Vite and a custom Vanilla CSS design system (`dashboard/src/index.css`) served via Nginx in Docker Compose.
+- **Why:** TypeScript mirrors the backend DTO contracts strictly at build time (`tsc -b`), Vite keeps dev and production builds under one second and Vanilla CSS avoids extra CSS framework churn while rendering device banners inside explicit "Untrusted device text" containers without `dangerouslySetInnerHTML`.
+
+### D22: Real PostgreSQL 16 Testcontainers integration testing (Docker 29 compatible)
+- **Decision:** Run `PlatformIntegrationTest` with `@Testcontainers` and `postgres:16-alpine` (pinning `testcontainers.version=1.21.4` for Docker Engine API 1.44+ compatibility) alongside JUnit 5 and Mockito unit tests.
+- **Why:** Tests real Flyway SQL migrations, PostgreSQL JSONB columns, Spring Security RBAC, subnet rejection, idempotency and audit logging end to end instead of relying on H2 emulation that hides PostgreSQL behavior.
+
+### D23: Local Docker Compose and manual-only CI workflow
+- **Decision:** Provide root `docker-compose.yml` running PostgreSQL 16, the Spring Boot API and the Nginx-hosted React dashboard together. Add `.github/workflows/ci.yml` triggered strictly by `workflow_dispatch`.
+- **Why:** Anyone can start the entire local stack with one command (`docker compose up --build`) while keeping automatic GitHub Actions usage at zero to preserve free Actions credits.

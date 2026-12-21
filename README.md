@@ -1,6 +1,6 @@
 # IoT Sentinel
 
-*Working name. Status: Phases 0, 1 and 2 complete (Phase 1 verified on a live Windows home network; Phase 2 verified with 54 offline unit tests). Phase 3 (Java / Spring Boot platform and React dashboard) is next.*
+*Working name. Status: Phases 0 through 3 complete (Python home scanner verified live on Windows; Java 21 / Spring Boot 3 API verified with JUnit, Mockito and PostgreSQL 16 Testcontainers; React TypeScript dashboard built). Phase 4 (demo mode) is next.*
 
 IoT Sentinel is an agentless home network visibility and segmentation tool. A lightweight local agent discovers and fingerprints every device on your home network, a Java and Spring Boot platform scores device risk, an AI agent investigates vulnerabilities using read-only tools and guardrails and risky IoT devices are isolated only after explicit human approval.
 
@@ -12,9 +12,9 @@ This project is being built in phases so each milestone ends with working, testa
 | --- | --- | --- |
 | Phase 0 | Repository setup, folder layout, safety rules and secret scanning | Complete |
 | Phase 1 | Python home scanner with subnet lock, ARP/mDNS/SSDP discovery and gentle port scanning | Complete (verified live on Windows PC) |
-| Phase 2 | MAC OUI vendor lookup, device fingerprinting and rule-based risk scoring | Complete (54 offline tests passing) |
-| Phase 3 | Spring Boot API, PostgreSQL schema, React dashboard and Docker Compose | Next |
-| Phase 4 | Demo mode with simulated network and planted security issues | Planned |
+| Phase 2 | MAC OUI vendor lookup, device fingerprinting and rule-based risk scoring | Complete (verified with offline fixture tests) |
+| Phase 3 | Spring Boot API, PostgreSQL schema, React dashboard and Docker Compose | Complete (verified with Testcontainers and Vite build) |
+| Phase 4 | Demo mode with simulated network and planted security issues | Next |
 | Phase 5 | Azure deployment (Container Apps, Service Bus, PostgreSQL, Key Vault and Entra ID) | Planned |
 | Phase 6 | Guardrailed AI investigation agent with NVD CVE lookup and evaluation suite | Planned |
 | Phase 7 | Approval-gated isolation (Pi-hole DNS blocking, alert-only and simulated demo enforcement) | Planned |
