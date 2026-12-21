@@ -22,19 +22,21 @@ param(
     [string]$EntraApiScope = ""
 )
 
-$ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 treats any native CLI stderr warning as terminating when
+# ErrorActionPreference=Stop, so use Continue and check $LASTEXITCODE explicitly.
+$ErrorActionPreference = "Continue"
 
 Write-Host "Checking Azure CLI login..." -ForegroundColor Cyan
-$account = az account show --output json | ConvertFrom-Json
+$account = az account show --only-show-errors --output json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw "Please run 'az login' first." }
 Write-Host "Active subscription: $($account.name) ($($account.id))" -ForegroundColor Green
 
 # Auto-select the smallest available Burstable PostgreSQL 16 SKU in the target region
 if ([string]::IsNullOrWhiteSpace($PostgresSkuName)) {
     Write-Host "Checking available PostgreSQL Flexible Server SKUs in '$Location'..." -ForegroundColor Cyan
-    $availableSkus = @(az postgres flexible-server list-skus --location $Location `
+    $availableSkus = @(az postgres flexible-server list-skus --location $Location --only-show-errors `
         --query "[0].supportedFlexibleServerEditions[?name=='Burstable'].supportedServerSkus[].name" `
-        -o tsv 2>$null)
+        -o tsv)
     $preferred = @("Standard_B1ms", "Standard_B2s", "Standard_B2ms", "Standard_B1s")
     foreach ($candidate in $preferred) {
         if ($availableSkus -contains $candidate) {
@@ -43,9 +45,9 @@ if ([string]::IsNullOrWhiteSpace($PostgresSkuName)) {
         }
     }
     if ([string]::IsNullOrWhiteSpace($PostgresSkuName)) {
-        $gpSkus = @(az postgres flexible-server list-skus --location $Location `
+        $gpSkus = @(az postgres flexible-server list-skus --location $Location --only-show-errors `
             --query "[0].supportedFlexibleServerEditions[?name=='GeneralPurpose'].supportedServerSkus[].name" `
-            -o tsv 2>$null)
+            -o tsv)
         if ($gpSkus.Count -gt 0) {
             $PostgresSkuName = $gpSkus[0]
             $PostgresSkuTier = "GeneralPurpose"
