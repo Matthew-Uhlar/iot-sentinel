@@ -2,9 +2,12 @@
 set -euo pipefail
 
 ENVIRONMENT="${1:-demo}"
-LOCATION="${2:-eastus2}"
+LOCATION="${2:-westus3}"
 BUDGET_EMAIL="${3:-}"
 ALLOWED_SUBNET="${ALLOWED_SUBNET:-192.168.1.0/24}"
+USE_MANAGED_POSTGRES="${USE_MANAGED_POSTGRES:-false}"
+POSTGRES_SKU_NAME="${POSTGRES_SKU_NAME:-Standard_B1ms}"
+POSTGRES_SKU_TIER="${POSTGRES_SKU_TIER:-Burstable}"
 RESOURCE_GROUP="rg-iot-sentinel-${ENVIRONMENT}"
 
 if [[ "$ENVIRONMENT" != "demo" && "$ENVIRONMENT" != "private" ]]; then
@@ -12,10 +15,11 @@ if [[ "$ENVIRONMENT" != "demo" && "$ENVIRONMENT" != "private" ]]; then
   exit 1
 fi
 
-az account show --query "{name:name, id:id}" -o table
+SUBSCRIPTION_ID="$(az account show --only-show-errors --query id -o tsv)"
+az account show --only-show-errors --query "{name:name, id:id}" -o table
 echo
 echo "About to deploy IoT Sentinel ($ENVIRONMENT) to '$RESOURCE_GROUP' in '$LOCATION'."
-echo "This creates billable Azure resources (B1ms PostgreSQL, ACR Basic, Service Bus Basic, Key Vault, Container Apps)."
+echo "This creates billable Azure resources (ACR Basic, Service Bus Basic, Key Vault, Container Apps Consumption)."
 read -r -p "Type YES to continue: " CONFIRM
 if [[ "$CONFIRM" != "YES" ]]; then
   echo "Cancelled. No resources created."
@@ -37,15 +41,34 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 TEMPLATE_FILE="$SCRIPT_DIR/../bicep/main.bicep"
 
-az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --only-show-errors --output none
+
+ENV_NAME="cae-iotsentinel-${ENVIRONMENT}"
+ENV_ID="/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.App/managedEnvironments/${ENV_NAME}"
+if EXISTING_PROFILES="$(az resource show --ids "$ENV_ID" --api-version 2024-03-01 --only-show-errors --query "length(properties.workloadProfiles || \`[]\`)" -o tsv 2>/dev/null)"; then
+  if [[ "$EXISTING_PROFILES" == "0" ]]; then
+    echo "Replacing existing Express Container Apps Environment '$ENV_NAME' with WorkloadProfiles (Consumption)..."
+    for APP_NAME in "ca-iotsentinel-${ENVIRONMENT}-platform" "ca-iotsentinel-${ENVIRONMENT}-dashboard"; do
+      APP_ID="/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.App/containerApps/${APP_NAME}"
+      if az resource show --ids "$APP_ID" --api-version 2024-03-01 --only-show-errors --output none 2>/dev/null; then
+        az resource delete --ids "$APP_ID" --api-version 2024-03-01 --only-show-errors --output none
+      fi
+    done
+    az resource delete --ids "$ENV_ID" --api-version 2024-03-01 --only-show-errors --output none
+  fi
+fi
 
 echo "Step 1/3: Provisioning core Azure infrastructure (bootstrap pass)..."
 az deployment group create \
   --resource-group "$RESOURCE_GROUP" \
   --template-file "$TEMPLATE_FILE" \
+  --only-show-errors \
   --parameters environmentName="$ENVIRONMENT" \
                allowedSubnet="$ALLOWED_SUBNET" \
                authMode="$AUTH_MODE" \
+               useManagedPostgres="$USE_MANAGED_POSTGRES" \
+               postgresSkuName="$POSTGRES_SKU_NAME" \
+               postgresSkuTier="$POSTGRES_SKU_TIER" \
                bootstrapPlaceholders=true \
                postgresAdminPassword="$PG_PASSWORD" \
                agentApiToken="$AGENT_TOKEN" \
@@ -57,23 +80,24 @@ az deployment group create \
                entraApiScope="${ENTRA_API_SCOPE:-}" \
   --output none
 
-ACR_SERVER="$(az deployment group show -g "$RESOURCE_GROUP" -n main --query properties.outputs.acrLoginServer.value -o tsv)"
+ACR_SERVER="$(az deployment group show -g "$RESOURCE_GROUP" -n main --only-show-errors --query properties.outputs.acrLoginServer.value -o tsv)"
 ACR_NAME="${ACR_SERVER%%.*}"
 
 echo "Step 2/3: Building and pushing container images in ACR ($ACR_NAME)..."
 az acr build --registry "$ACR_NAME" --image iot-sentinel-platform:latest "$REPO_ROOT/platform"
 az acr build --registry "$ACR_NAME" --image iot-sentinel-dashboard:latest "$REPO_ROOT/dashboard"
-if [[ "$ENVIRONMENT" == "demo" ]]; then
-  az acr build --registry "$ACR_NAME" --image iot-sentinel-agent:latest "$REPO_ROOT/agent"
-fi
 
 echo "Step 3/3: Switching Container Apps to IoT Sentinel images..."
 az deployment group create \
   --resource-group "$RESOURCE_GROUP" \
   --template-file "$TEMPLATE_FILE" \
+  --only-show-errors \
   --parameters environmentName="$ENVIRONMENT" \
                allowedSubnet="$ALLOWED_SUBNET" \
                authMode="$AUTH_MODE" \
+               useManagedPostgres="$USE_MANAGED_POSTGRES" \
+               postgresSkuName="$POSTGRES_SKU_NAME" \
+               postgresSkuTier="$POSTGRES_SKU_TIER" \
                bootstrapPlaceholders=false \
                postgresAdminPassword="$PG_PASSWORD" \
                agentApiToken="$AGENT_TOKEN" \
@@ -85,6 +109,12 @@ az deployment group create \
                entraApiScope="${ENTRA_API_SCOPE:-}" \
   --query properties.outputs
 
-if [[ "$ENVIRONMENT" == "demo" ]]; then
-  az containerapp job start --name "job-iotsentinel-demo-seeder" --resource-group "$RESOURCE_GROUP" --output none
+if [[ "$ENVIRONMENT" == "demo" && -x "$REPO_ROOT/agent/.venv/bin/iot-sentinel-agent" ]]; then
+  echo "Waiting 15 seconds for platform startup, then seeding 25 demo devices via Azure Service Bus..."
+  sleep 15
+  SB_NAME="$(az deployment group show -g "$RESOURCE_GROUP" -n main --only-show-errors --query properties.outputs.serviceBusNamespaceName.value -o tsv)"
+  SB_CONN="$(az servicebus queue authorization-rule keys list -g "$RESOURCE_GROUP" --namespace-name "$SB_NAME" --queue-name scan-reports --name HomeAgentSendOnly --only-show-errors --query primaryConnectionString -o tsv)"
+  AZURE_SERVICEBUS_CONNECTION_STRING="$SB_CONN" "$REPO_ROOT/agent/.venv/bin/iot-sentinel-agent" \
+    --demo --demo-two-step --subnet 192.168.1.0/24 --upload --transport servicebus --compact >/dev/null
+  echo "Demo scan waves 1 and 2 published to Azure Service Bus ($SB_NAME)!"
 fi

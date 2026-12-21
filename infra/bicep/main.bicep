@@ -126,10 +126,17 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   }
 }
 
-resource containerAppsEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
+resource containerAppsEnv 'Microsoft.App/managedEnvironments@2026-07-01' = {
   name: 'cae-${namePrefix}'
   location: location
   properties: {
+    environmentMode: 'WorkloadProfiles'
+    workloadProfiles: [
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
+    ]
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: {
@@ -348,6 +355,7 @@ resource platformApp 'Microsoft.App/containerApps@2024-03-01' = {
   ]
   properties: {
     managedEnvironmentId: containerAppsEnv.id
+    workloadProfileName: 'Consumption'
     configuration: {
       ingress: {
         external: false
@@ -360,26 +368,49 @@ resource platformApp 'Microsoft.App/containerApps@2024-03-01' = {
           identity: managedIdentity.id
         }
       ]
-      secrets: [
-        {
-          name: 'postgres-password'
-          value: postgresAdminPassword
-        }
-        {
-          name: 'agent-api-token'
-          value: agentApiToken
-        }
-        {
-          name: 'jwt-secret'
-          value: jwtSecret
-        }
-      ]
+      // During initial bootstrap (Step 1/3), pass @secure() values to avoid any
+      // first-minute Key Vault RBAC propagation race. During the final pass (Step 3/3),
+      // switch to Key Vault secret references using the User-Assigned Managed Identity.
+      secrets: bootstrapPlaceholders
+        ? [
+            {
+              name: 'postgres-password'
+              value: postgresAdminPassword
+            }
+            {
+              name: 'agent-api-token'
+              value: agentApiToken
+            }
+            {
+              name: 'jwt-secret'
+              value: jwtSecret
+            }
+          ]
+        : [
+            {
+              name: 'postgres-password'
+              keyVaultUrl: kvPostgresPassword.properties.secretUri
+              identity: managedIdentity.id
+            }
+            {
+              name: 'agent-api-token'
+              keyVaultUrl: kvAgentToken.properties.secretUri
+              identity: managedIdentity.id
+            }
+            {
+              name: 'jwt-secret'
+              keyVaultUrl: kvJwtSecret.properties.secretUri
+              identity: managedIdentity.id
+            }
+          ]
     }
     template: {
-      containers: useManagedPostgres ? [platformContainer] : [platformContainer, postgresSidecarContainer]
+      containers: (bootstrapPlaceholders || useManagedPostgres)
+        ? [platformContainer]
+        : [platformContainer, postgresSidecarContainer]
       scale: {
-        // Keep 1 replica warm when using in-pod sidecar Postgres; scale to 0 with managed Postgres
-        minReplicas: useManagedPostgres ? 0 : 1
+        // Keep 1 replica warm when using in-pod sidecar Postgres; scale to 0 during bootstrap or with managed Postgres
+        minReplicas: (bootstrapPlaceholders || useManagedPostgres) ? 0 : 1
         maxReplicas: useManagedPostgres ? 2 : 1
       }
     }
@@ -400,6 +431,7 @@ resource dashboardApp 'Microsoft.App/containerApps@2024-03-01' = {
   ]
   properties: {
     managedEnvironmentId: containerAppsEnv.id
+    workloadProfileName: 'Consumption'
     configuration: {
       ingress: {
         external: true

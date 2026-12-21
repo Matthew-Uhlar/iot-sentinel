@@ -72,6 +72,28 @@ $authMode = if ($Environment -eq "private" -and $EntraTenantId -ne "") { "entra"
 az group create --name $ResourceGroup --location $Location --only-show-errors --output none
 if ($LASTEXITCODE -ne 0) { throw "Failed to create resource group '$ResourceGroup'." }
 
+# Azure Container Apps Express environments cannot be upgraded to WorkloadProfiles in-place.
+# If an earlier run created an Express environment, replace only the environment (keeping Key Vault, ACR, and Service Bus intact).
+$envName = "cae-iotsentinel-$Environment"
+$envId = "/subscriptions/$($account.id)/resourceGroups/$ResourceGroup/providers/Microsoft.App/managedEnvironments/$envName"
+$existingEnvJson = az resource show --ids $envId --api-version 2024-03-01 --only-show-errors --output json 2>$null
+if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingEnvJson)) {
+    $existingEnv = $existingEnvJson | ConvertFrom-Json
+    $hasWorkloadProfiles = ($null -ne $existingEnv.properties.workloadProfiles) -and ($existingEnv.properties.workloadProfiles.Count -gt 0)
+    if (-not $hasWorkloadProfiles) {
+        Write-Host "Replacing existing Express Container Apps Environment '$envName' with a WorkloadProfiles (Consumption) environment..." -ForegroundColor Yellow
+        foreach ($appName in @("ca-iotsentinel-$Environment-platform", "ca-iotsentinel-$Environment-dashboard")) {
+            $appId = "/subscriptions/$($account.id)/resourceGroups/$ResourceGroup/providers/Microsoft.App/containerApps/$appName"
+            az resource show --ids $appId --api-version 2024-03-01 --only-show-errors --output none 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                az resource delete --ids $appId --api-version 2024-03-01 --only-show-errors --output none
+            }
+        }
+        az resource delete --ids $envId --api-version 2024-03-01 --only-show-errors --output none
+        if ($LASTEXITCODE -ne 0) { throw "Failed to delete existing Express Container Apps Environment '$envName'." }
+    }
+}
+
 $templateFile = Join-Path $PSScriptRoot "..\bicep\main.bicep"
 $budgetStart = (Get-Date -Day 1).ToString("yyyy-MM-01")
 
