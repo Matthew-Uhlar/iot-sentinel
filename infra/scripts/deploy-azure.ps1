@@ -195,8 +195,13 @@ if ($Environment -eq "demo") {
         if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($sbConn)) {
             $env:AZURE_SERVICEBUS_CONNECTION_STRING = $sbConn
             & $agentExe --demo --demo-two-step --subnet 192.168.1.0/24 --upload --transport servicebus --compact | Out-Null
+            $seedExitCode = $LASTEXITCODE
             Remove-Item Env:\AZURE_SERVICEBUS_CONNECTION_STRING -ErrorAction SilentlyContinue
-            Write-Host "Demo scan waves 1 and 2 published to Azure Service Bus ($sbName)!" -ForegroundColor Green
+            if ($seedExitCode -eq 0) {
+                Write-Host "Demo scan waves 1 and 2 published to Azure Service Bus ($sbName)!" -ForegroundColor Green
+            } else {
+                Write-Host "Warning: Demo seed exited with code $seedExitCode. Ensure agent dependencies are up to date (pip install -e ./agent)." -ForegroundColor Yellow
+            }
         }
     }
 }
